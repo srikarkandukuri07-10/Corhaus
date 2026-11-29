@@ -49,7 +49,7 @@ export default function ResetCodeButton({ kind, id }: { kind: "member" | "staff"
         <div role="status" className="text-xs text-fg-3 space-y-1">
           <p className="text-xl font-mono font-bold tracking-widest text-fg">{result.code}</p>
           <p className="break-all">For {result.email}. Works once, for {result.validMinutes} minutes.</p>
-          <p>They choose Forgot password, then &ldquo;I have a code from the studio&rdquo;.</p>
+          <p>On the login page, they choose Forgot password and enter this code.</p>
         </div>
       )}
     </div>

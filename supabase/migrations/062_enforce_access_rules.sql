@@ -236,6 +236,11 @@ DROP POLICY IF EXISTS "Members can insert own bookings" ON public.bookings;
 DROP POLICY IF EXISTS "Members can update own bookings" ON public.bookings;
 DROP POLICY IF EXISTS "Members can insert own pending attendance" ON public.attendance;
 
+-- Migration 055 added this check, but it never reached the live database.
+DROP POLICY IF EXISTS "Members can view own bookings" ON public.bookings;
+CREATE POLICY "Members can view own bookings" ON public.bookings
+  FOR SELECT TO authenticated USING (member_id = auth.uid() AND public.is_active_member());
+
 DROP POLICY IF EXISTS "Members can view own attendance" ON public.attendance;
 CREATE POLICY "Members can view own attendance" ON public.attendance
   FOR SELECT TO authenticated USING (member_id = auth.uid() AND public.is_active_member());
@@ -326,8 +331,9 @@ BEGIN
   END IF;
 END $$;
 
--- The live database may not have this function. If so, don't add a broken one:
--- the app already falls back to updating the booking directly.
+-- The live database doesn't have this function, so cancelling a booking from
+-- the Classes page already fails there. Don't add a wrapper around nothing;
+-- that needs its own fix.
 DO $$
 BEGIN
   IF to_regprocedure('public.cancel_member_class_booking_internal(uuid)') IS NOT NULL THEN

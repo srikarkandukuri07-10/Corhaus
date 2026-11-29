@@ -11,7 +11,10 @@ first login again, nobody can use the portals.
    - Keep new sign-ups **on**, or first-time Google logins won't work.
    - Add `https://YOUR-DOMAIN/auth/callback` and
      `https://YOUR-DOMAIN/auth/reset-password` to the redirect URLs.
-   - Set up SMTP for reset emails. Studio reset codes work without it.
+   - SMTP is only needed for reset emails, which are switched off for now.
+     Studio reset codes work without it. Once SMTP works, point the two
+     "Forgot password?" buttons in `src/app/auth/login/page.tsx` at
+     `forgot_password_request`.
 3. **Vercel:** set new push keys (`npx web-push generate-vapid-keys`). If the
    Razorpay webhook secret that used to be in `.env.example` is in use, replace
    it in both Razorpay and Vercel. Check `ADMIN_EMAILS`, `ADMIN_EMAIL` and
@@ -22,13 +25,15 @@ first login again, nobody can use the portals.
 4. Run `migrations/061_login_foundation.sql`, then deploy the new code.
 5. Run `migrations/062_enforce_access_rules.sql`.
 6. Run `01_preview_reset.sql` one query at a time. Check every active staff
-   member, deactivate the test staff, and correct any wrong emails.
-7. Run `02_reset_all_logins.sql`. It stops without changing anything if the
-   test staff are still active.
+   member and correct any wrong emails.
+7. **You don't need `02_reset_all_logins.sql` the first time.** Nobody has
+   finished first login yet, so everyone has to do it anyway, and old passwords
+   and sessions don't work. Use it only to make everyone start again later. It
+   can't be undone.
 8. **Owners and developers log in immediately**, then all other staff. Until
    someone finishes first login, anyone who knows their details can do it first.
-9. Check: member first login (use the test member), staff Google login, a
-   studio reset code and a reset email.
+9. Check: member first login (use the test member), staff Google login and a
+   studio reset code.
 
 ## After the members are updated from MyGymDesk
 10. Run part A of `03_require_active_plan.sql`. It lists who will lose access.

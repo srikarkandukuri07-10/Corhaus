@@ -282,7 +282,7 @@ function LoginForm() {
               ? "Please establish a password for your account."
               : step === "forgot_password_request"
               ? "We'll email you a link to set a new password."
-              : "Enter the code the studio gave you and choose a new password."}
+              : "Ask the studio for a reset code, then enter it here with a new password."}
           </p>
 
           {notApprovedError && (
@@ -437,7 +437,7 @@ function LoginForm() {
                 <button
                   type="button"
                   onClick={() => {
-                    setStep("forgot_password_request");
+                    goTo("reset_with_code");
                     setError(null);
                     setInfoMsg(null);
                   }}
@@ -519,7 +519,7 @@ function LoginForm() {
                 <button
                   type="button"
                   onClick={() => {
-                    setStep("forgot_password_request");
+                    goTo("reset_with_code");
                     setError(null);
                     setInfoMsg(null);
                   }}
@@ -639,6 +639,8 @@ function LoginForm() {
             </form>
           )}
 
+          {/* Not linked yet: emails need SMTP. Once it works, point the two
+              "Forgot password?" buttons at forgot_password_request. */}
           {/* ─── STEP: EMAIL A RESET LINK ───────────────────────────────────────── */}
           {step === "forgot_password_request" && (
             <form onSubmit={handleRequestReset} className="space-y-4">
@@ -728,7 +730,7 @@ function LoginForm() {
               <button type="submit" disabled={loading} className="w-full py-3 rounded-xl bg-rail text-white font-medium hover:bg-rail/90 transition-colors disabled:opacity-50 [touch-action:manipulation]">
                 {loading ? "Saving..." : "Set new password"}
               </button>
-              <button type="button" onClick={() => goTo("forgot_password_request")} className="w-full text-xs text-center text-fg-4 hover:text-fg font-medium pt-1">
+              <button type="button" onClick={() => goTo("email")} className="w-full text-xs text-center text-fg-4 hover:text-fg font-medium pt-1">
                 &larr; Back
               </button>
             </form>
