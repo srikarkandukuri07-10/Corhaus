@@ -73,6 +73,13 @@ $$;
 -- wildcards and can match somebody else. Phones are normalised on the fly
 -- because approved_members.phone_normalized is not kept up to date.
 
+-- Last 10 digits of a phone number. Same as migration 055, which was never
+-- applied to the live database, so create it here too.
+CREATE OR REPLACE FUNCTION public.normalize_phone(p_phone TEXT)
+RETURNS TEXT
+LANGUAGE sql IMMUTABLE SET search_path = ''
+AS $$ SELECT right(regexp_replace(coalesce(p_phone, ''), '[^0-9]', '', 'g'), 10); $$;
+
 -- Single definition of "may this member use the portal?", used by the app and
 -- by row security. supabase/rollout/03 later replaces it with the plan rule.
 CREATE OR REPLACE FUNCTION public.member_has_access(p_member_id UUID)

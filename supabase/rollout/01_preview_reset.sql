@@ -33,9 +33,16 @@ FROM public.approved_members
 WHERE public.member_has_access(id) AND length(public.normalize_phone(phone_number)) = 10
 GROUP BY 1 HAVING count(*) > 1;
 
--- E. Email changes recorded when members were linked by phone. Older logins
---    could also change an email WITHOUT recording it, so this is not complete.
-SELECT l.created_at, m.full_name, m.phone_number, l.auth_email, m.email AS email_now, l.outcome, l.source
-FROM public.member_identity_links l
-JOIN public.approved_members m ON m.id = l.approved_member_id
-ORDER BY l.created_at DESC;
+-- E. Accounts to look into: saved as admin or developer without matching
+--    active staff or a known owner/developer, or not matching anyone.
+SELECT u.email, u.created_at, u.last_sign_in_at, pr.role AS saved_role
+FROM auth.users u
+LEFT JOIN public.profiles pr ON pr.id = u.id
+WHERE lower(u.email) NOT IN (
+    'srikarkandukuri07@gmail.com', 'vkalladi@gmail.com', 'kandukurisrikar10@gmail.com')
+  AND NOT EXISTS (
+    SELECT 1 FROM public.staff_members s
+    WHERE lower(trim(s.email)) = lower(u.email) AND s.employment_status <> 'Inactive')
+  AND (pr.role IN ('admin', 'developer') OR NOT EXISTS (
+    SELECT 1 FROM public.approved_members m WHERE lower(trim(m.email)) = lower(u.email)))
+ORDER BY u.last_sign_in_at DESC NULLS LAST;

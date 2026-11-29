@@ -326,10 +326,16 @@ BEGIN
   END IF;
 END $$;
 
+-- The live database may not have this function. If so, don't add a broken one:
+-- the app already falls back to updating the booking directly.
+DO $$
+BEGIN
+  IF to_regprocedure('public.cancel_member_class_booking_internal(uuid)') IS NOT NULL THEN
+    EXECUTE $create$
 CREATE OR REPLACE FUNCTION public.cancel_member_class_booking(p_booking_id UUID)
 RETURNS JSONB
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_catalog
-AS $$
+AS $fn$
 BEGIN
   IF NOT public.has_database_permission('classes.bookings') OR NOT EXISTS (
     SELECT 1 FROM public.bookings b
@@ -339,7 +345,10 @@ BEGIN
   END IF;
   RETURN public.cancel_member_class_booking_internal(p_booking_id);
 END;
-$$;
+$fn$;
+    $create$;
+  END IF;
+END $$;
 
 DO $$
 DECLARE
