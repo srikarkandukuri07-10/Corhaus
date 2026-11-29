@@ -239,19 +239,8 @@ export default function AdminLayout({
   }
 
   const hasPerm = (p: string) => {
-    if (loading) return true;
-    const normRole = (role || "").toLowerCase();
-    if (
-      !normRole ||
-      normRole === "manager" ||
-      normRole === "admin" ||
-      normRole === "owner" ||
-      normRole === "developer" ||
-      permissions.includes("*")
-    ) {
-      return true;
-    }
-    return permissions.includes(p);
+    // Same rule the server uses, so the menu never offers a blocked page.
+    return role === "Owner" || permissions.includes("*") || permissions.includes(p);
   };
 
   const isBillingActive =

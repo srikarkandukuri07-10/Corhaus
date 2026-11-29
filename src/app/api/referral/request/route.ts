@@ -1,3 +1,4 @@
+import { emailPattern } from "@/lib/email-match";
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { isAdminEmail } from "@/lib/constants";
@@ -74,7 +75,7 @@ export async function POST(request: Request) {
     const { data: existingMemberByEmail } = await serviceClient
       .from("approved_members")
       .select("id")
-      .ilike("email", trimmedEmail)
+      .ilike("email", emailPattern(trimmedEmail))
       .single();
 
     if (existingMemberByEmail) {
@@ -102,7 +103,7 @@ export async function POST(request: Request) {
     const { data: pendingByEmail } = await serviceClient
       .from("referral_requests")
       .select("id")
-      .ilike("applicant_email", trimmedEmail)
+      .ilike("applicant_email", emailPattern(trimmedEmail))
       .eq("status", "pending")
       .single();
 
@@ -140,7 +141,7 @@ export async function POST(request: Request) {
     const { data: referrer, error: referrerError } = await serviceClient
       .from("approved_members")
       .select("full_name, location_id")
-      .ilike("email", referralCode.member_email)
+      .ilike("email", emailPattern(referralCode.member_email))
       .single();
 
     if (referrerError || !referrer) {

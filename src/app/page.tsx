@@ -1,4 +1,6 @@
 import { redirect } from "next/navigation";
+import { PORTAL_PATH } from "@/lib/auth/rules";
+import { getUserAccess } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function Home() {
@@ -11,7 +13,6 @@ export default async function Home() {
   }
 
   // Authenticated users go to their dashboard
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
-  if (profile?.role === "admin") redirect("/admin");
-  redirect("/member");
+  const access = await getUserAccess(user);
+  redirect(access.kind === "none" ? "/auth/login" : PORTAL_PATH[access.kind]);
 }

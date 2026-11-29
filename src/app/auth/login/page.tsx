@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useSearchParams } from "next/navigation";
 
 import Logo from "@/components/logo";
+import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password";
 
 class LoginErrorBoundary extends Component<{ children: React.ReactNode }, { hasError: boolean; error: string | null }> {
   constructor(props: { children: React.ReactNode }) {
@@ -102,8 +103,7 @@ function LoginForm() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [forgotCode, setForgotCode] = useState("");
-  const [step, setStep] = useState<"email" | "password" | "setup_password" | "forgot_password_request" | "forgot_password_verify">("email");
-  const [staffInfo, setStaffInfo] = useState<{ role: string; name?: string } | null>(null);
+  const [step, setStep] = useState<"email" | "password" | "setup_password" | "forgot_password_request" | "reset_with_code">("email");
   const [error, setError] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -116,6 +116,8 @@ function LoginForm() {
       ? "You do not currently have access to the Corhaus Member Portal. Please contact Corhaus staff to activate your membership."
       : urlError === "staff_inactive"
       ? "Your staff account is currently inactive. Please contact your manager."
+      : urlError === "auth_failed"
+      ? "Google sign-in didn't work. Please try again, or use your email and password."
       : urlError === "session_missing"
       ? "Your sign-in didn't complete in this browser. Please sign in again — and if this keeps happening, reload the page to load the latest version before signing in."
       : null;
@@ -134,274 +136,90 @@ function LoginForm() {
     } catch (_) {}
   }, []);
 
-  // ─── 1. INITIAL SIGN-IN HANDLER (Phone + Email) ─────────────────────────────
-  async function handleInitialSignIn(e: React.FormEvent) {
-    e.preventDefault();
+  function goTo(next: typeof step) {
+    setStep(next);
+    setPassword("");
+    setConfirmPassword("");
+    setForgotCode("");
+    setError(null);
+    setInfoMsg(null);
+  }
+
+  /** Posts to a login API. Signs in when the reply includes a portal, else returns the reply. */
+  async function send(path: string, body: Record<string, string>) {
     setLoading(true);
     setError(null);
     setInfoMsg(null);
-
-    const cleanPhone = phone.trim();
-    const cleanEmail = email.trim().toLowerCase();
-
-    if (!cleanPhone || cleanPhone.replace(/\D/g, "").length < 10) {
-      setError("Please enter a valid 10-digit phone number.");
-      setLoading(false);
-      return;
-    }
-
-    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setError("Please enter a valid email address.");
-      setLoading(false);
-      return;
-    }
-
     try {
-      const checkRes = await fetch("/api/auth/check-email", {
+      const res = await fetch(path, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          phone: cleanPhone,
-          email: cleanEmail,
-        }),
+        body: JSON.stringify(body),
       });
-      const checkData = await checkRes.json().catch(() => null);
-
-      if (!checkRes.ok || !checkData?.approved) {
-        setError(checkData?.error || "No active account found for this phone number. Please contact Corhaus staff to activate your membership.");
-        return;
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setError(data?.error || "Something went wrong. Please try again.");
+        return null;
       }
-
-      const roleName = checkData.accountType === "staff"
-        ? (checkData.staffRole || "Staff")
-        : checkData.accountType === "developer"
-        ? "Developer"
-        : "Member";
-
-      setStaffInfo({ role: roleName, name: checkData.name });
-
-      if (checkData.hasPassword) {
-        setStep("password");
-        setInfoMsg(`Welcome back${checkData.name ? `, ${checkData.name}` : ""}! Please enter your password to sign in.`);
-      } else {
-        setStep("setup_password");
-        setInfoMsg(
-          checkData.accountType === "staff"
-            ? `First-Time Setup — Please set a password for your staff account (${checkData.email || cleanEmail}).`
-            : `First-Time Setup — Welcome${checkData.name ? `, ${checkData.name}` : ""}! Please set a password for your account (${cleanEmail}).`
-        );
+      if (data?.redirectUrl) {
+        try {
+          localStorage.setItem("corhaus_has_logged_in", "true");
+          localStorage.setItem("corhaus_saved_email", email.trim().toLowerCase());
+        } catch {}
+        window.location.href = data.redirectUrl;
       }
-    } catch (err: any) {
+      return data;
+    } catch (err) {
       setError(safeErrorMessage(err));
+      return null;
     } finally {
       setLoading(false);
     }
   }
 
-  // ─── 2. SUBSEQUENT LOGIN HANDLER (Email + Password) ─────────────────────────
-  async function handleSubsequentLogin(e: React.FormEvent) {
+  function passwordsOk() {
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setError(`Your password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
+      return false;
+    }
+    if (password !== confirmPassword) {
+      setError("The passwords don't match.");
+      return false;
+    }
+    return true;
+  }
+
+  async function handleInitialSignIn(e: React.FormEvent) {
     e.preventDefault();
-    setLoading(true);
-    setError(null);
-    setInfoMsg(null);
-
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setError("Please enter a valid email address.");
-      setLoading(false);
-      return;
-    }
-
-    if (!password) {
-      setError("Please enter your password.");
-      setLoading(false);
-      return;
-    }
-
-    try {
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: cleanEmail, password }),
-      });
-      const data = await res.json().catch(() => null);
-
-      if (data?.needsStaffPasswordSetup) {
-        setStaffInfo({ role: data.staffRole || "Member" });
-        setStep("setup_password");
-        setInfoMsg("Your account does not have a password set yet. Please establish your password below.");
-        setLoading(false);
-        return;
-      }
-
-      if (!res.ok || !data?.success || !data?.redirectUrl) {
-        setError(data?.error || "Invalid credentials. Please try again.");
-        setLoading(false);
-        return;
-      }
-
-      try {
-        localStorage.setItem("corhaus_has_logged_in", "true");
-        localStorage.setItem("corhaus_saved_email", cleanEmail);
-      } catch (_) {}
-
-      window.location.href = data.redirectUrl;
-    } catch (err: any) {
-      setError(safeErrorMessage(err));
-      setLoading(false);
+    const data = await send("/api/auth/check-email", { phone, email });
+    if (data?.next === "set_password") {
+      setStep("setup_password");
+      setInfoMsg("Welcome! Set a password to finish your first login.");
+    } else if (data?.next === "password") {
+      setStep("password");
+      setInfoMsg("Your account is already set up. Please enter your password.");
     }
   }
 
-  // ─── 3. PASSWORD SUBMISSION HANDLER ─────────────────────────────────────────
   async function handlePasswordLogin(e: React.FormEvent) {
     e.preventDefault();
-    setLoading(true);
-    setError(null);
-
-    if (!password) {
-      setError("Please enter your password.");
-      setLoading(false);
-      return;
-    }
-
-    try {
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: email.trim().toLowerCase(),
-          password,
-          phone: phone.trim() || undefined,
-        }),
-      });
-      const data = await res.json().catch(() => null);
-
-      if (!res.ok || !data?.success || !data?.redirectUrl) {
-        setError(data?.error || "Invalid password. Please try again.");
-        setLoading(false);
-        return;
-      }
-
-      try {
-        localStorage.setItem("corhaus_has_logged_in", "true");
-        localStorage.setItem("corhaus_saved_email", email.trim().toLowerCase());
-      } catch (_) {}
-
-      window.location.href = data.redirectUrl;
-    } catch (err: any) {
-      setError(safeErrorMessage(err));
-      setLoading(false);
-    }
+    await send("/api/auth/login", { email, password });
   }
 
-  // ─── 4. FIRST-TIME PASSWORD SETUP HANDLER ──────────────────────────────────
   async function handlePasswordSetup(e: React.FormEvent) {
     e.preventDefault();
-    setLoading(true);
-    setError(null);
-
-    if (!password || password.length < 6) {
-      setError("Password must be at least 6 characters long.");
-      setLoading(false);
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      setError("Passwords do not match. Please try again.");
-      setLoading(false);
-      return;
-    }
-
-    try {
-      const res = await fetch("/api/auth/staff-set-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: email.trim().toLowerCase(),
-          password,
-          phone: phone.trim() || undefined,
-        }),
-      });
-      const data = await res.json().catch(() => null);
-
-      if (!res.ok || !data?.success || !data?.redirectUrl) {
-        setError(data?.error || "Failed to set password. Please try again.");
-        setLoading(false);
-        return;
-      }
-
-      try {
-        localStorage.setItem("corhaus_has_logged_in", "true");
-        localStorage.setItem("corhaus_saved_email", email.trim().toLowerCase());
-      } catch (_) {}
-
-      window.location.href = data.redirectUrl;
-    } catch (err: any) {
-      setError(safeErrorMessage(err));
-      setLoading(false);
-    }
+    if (passwordsOk()) await send("/api/auth/first-login", { phone, email, password });
   }
 
-  // ─── 5. FORGOT PASSWORD HANDLERS ───────────────────────────────────────────
-  async function handleRequestForgotCode(e: React.FormEvent) {
+  async function handleRequestReset(e: React.FormEvent) {
     e.preventDefault();
-    setLoading(true);
-    setError(null);
-    setInfoMsg(null);
-
-    try {
-      const res = await fetch("/api/auth/forgot-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim().toLowerCase() }),
-      });
-      const data = await res.json().catch(() => null);
-
-      if (!res.ok || !data?.success) {
-        setError(data?.error || "Failed to request password reset code.");
-        setLoading(false);
-        return;
-      }
-
-      setStep("forgot_password_verify");
-      setInfoMsg("A 5-digit verification code has been generated. Please obtain the code from your administrator or notifications and enter it below.");
-      setLoading(false);
-    } catch (err: any) {
-      setError(safeErrorMessage(err));
-      setLoading(false);
-    }
+    const data = await send("/api/auth/forgot-password", { email });
+    if (data?.message) setInfoMsg(data.message);
   }
 
-  async function handleVerifyForgotCode(e: React.FormEvent) {
+  async function handleResetWithCode(e: React.FormEvent) {
     e.preventDefault();
-    setLoading(true);
-    setError(null);
-
-    if (!forgotCode || forgotCode.trim().length !== 5) {
-      setError("Please enter a valid 5-digit code.");
-      setLoading(false);
-      return;
-    }
-
-    try {
-      const res = await fetch("/api/auth/forgot-password/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim().toLowerCase(), code: forgotCode.trim() }),
-      });
-      const data = await res.json().catch(() => null);
-
-      if (!res.ok || !data?.redirectUrl) {
-        setError(data?.error || "Invalid code. Please try again.");
-        setLoading(false);
-        return;
-      }
-
-      window.location.href = data.redirectUrl;
-    } catch (err: any) {
-      setError(safeErrorMessage(err));
-      setLoading(false);
-    }
+    if (passwordsOk()) await send("/api/auth/reset-password", { email, code: forgotCode, password });
   }
 
   async function handleGoogleLogin() {
@@ -443,7 +261,7 @@ function LoginForm() {
           <h2 className="text-xl font-medium text-fg mb-2">
             {step === "email"
               ? mode === "initial"
-                ? "Sign In"
+                ? "First-time Login"
                 : "Welcome Back"
               : step === "password"
               ? "Enter Your Password"
@@ -451,20 +269,20 @@ function LoginForm() {
               ? "Set Your Password"
               : step === "forgot_password_request"
               ? "Forgot Password"
-              : "Enter Verification Code"}
+              : "Use a Reset Code"}
           </h2>
           <p className="text-xs text-fg-4 mb-6">
             {step === "email"
               ? mode === "initial"
-                ? "Enter your phone number and email ID to verify your account."
+                ? "Enter your phone number and email to set up your login."
                 : "Sign in with your email ID and password."
               : step === "password"
               ? "Enter your password to access your dashboard."
               : step === "setup_password"
               ? "Please establish a password for your account."
               : step === "forgot_password_request"
-              ? "Request a verification code to reset your password."
-              : "Enter the 5-digit code provided to continue."}
+              ? "We'll email you a link to set a new password."
+              : "Enter the code the studio gave you and choose a new password."}
           </p>
 
           {notApprovedError && (
@@ -488,19 +306,21 @@ function LoginForm() {
             <form onSubmit={handleInitialSignIn} className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-fg/70 mb-1.5">
-                  Phone Number <span className="text-accent">*</span>
+                  Phone Number
                 </label>
                 <input
                   type="tel"
                   inputMode="numeric"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value.replace(/[^\d+\s-]/g, ""))}
-                  required
                   autoFocus
                   autoComplete="tel"
                   className="w-full px-4 py-3 rounded-xl border border-line bg-surface-2/50 text-fg placeholder:text-fg-5 transition-all focus:outline-none focus:border-accent"
                   placeholder="Enter 10-digit phone number"
                 />
+                <p className="text-[11px] text-fg-5 mt-1">
+                  Members: use the number you gave the studio. Staff can leave this blank.
+                </p>
               </div>
 
               <div>
@@ -517,7 +337,7 @@ function LoginForm() {
                   placeholder="you@example.com"
                 />
                 <p className="text-[11px] text-fg-5 mt-1">
-                  This email will be registered to your profile for future logins.
+                  You&apos;ll use this email to sign in from now on.
                 </p>
               </div>
 
@@ -555,7 +375,7 @@ function LoginForm() {
           )}
 
           {step === "email" && mode === "subsequent" && (
-            <form onSubmit={handleSubsequentLogin} className="space-y-4">
+            <form onSubmit={handlePasswordLogin} className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-fg/70 mb-1.5">
                   Email ID <span className="text-accent">*</span>
@@ -637,7 +457,7 @@ function LoginForm() {
                   }}
                   className="text-xs text-fg-4 hover:text-fg font-medium"
                 >
-                  Sign in with Phone &rarr;
+                  First-time login &rarr;
                 </button>
               </div>
             </form>
@@ -745,10 +565,10 @@ function LoginForm() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
-                    minLength={6}
+                    minLength={MIN_PASSWORD_LENGTH}
                     autoFocus
                     className="w-full px-4 py-3 pr-11 rounded-xl border border-line bg-surface-2/50 text-fg placeholder:text-fg-5 transition-all focus:outline-none focus:border-accent"
-                    placeholder="Create a strong password (min 6 chars)"
+                    placeholder="Create a strong password (min 8 characters)"
                   />
                   <button
                     type="button"
@@ -770,7 +590,7 @@ function LoginForm() {
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     required
-                    minLength={6}
+                    minLength={MIN_PASSWORD_LENGTH}
                     className="w-full px-4 py-3 pr-11 rounded-xl border border-line bg-surface-2/50 text-fg placeholder:text-fg-5 transition-all focus:outline-none focus:border-accent"
                     placeholder="Confirm your password"
                   />
@@ -819,76 +639,97 @@ function LoginForm() {
             </form>
           )}
 
-          {/* ─── STEP: FORGOT PASSWORD REQUEST ──────────────────────────────────── */}
+          {/* ─── STEP: EMAIL A RESET LINK ───────────────────────────────────────── */}
           {step === "forgot_password_request" && (
-            <form onSubmit={handleRequestForgotCode} className="space-y-4">
+            <form onSubmit={handleRequestReset} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-fg/70 mb-1.5">Email</label>
+                <label htmlFor="reset-email" className="block text-sm font-medium text-fg/70 mb-1.5">Email</label>
                 <input
+                  id="reset-email"
                   type="email"
                   value={email}
-                  disabled
-                  className="w-full px-4 py-3 rounded-xl border border-line bg-surface-2/30 text-fg/60 cursor-not-allowed"
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  autoComplete="email"
+                  className="w-full px-4 py-3 rounded-xl border border-line bg-surface-2/50 text-fg placeholder:text-fg-5 transition-all focus:outline-none focus:border-accent"
+                  placeholder="you@example.com"
                 />
               </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-3 rounded-xl bg-rail text-white font-medium hover:bg-rail/90 transition-colors disabled:opacity-50 [touch-action:manipulation]"
-              >
-                {loading ? "Requesting code..." : "Request 5-Digit Code"}
+              <button type="submit" disabled={loading} className="w-full py-3 rounded-xl bg-rail text-white font-medium hover:bg-rail/90 transition-colors disabled:opacity-50 [touch-action:manipulation]">
+                {loading ? "Sending..." : "Email me a reset link"}
               </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setStep("email");
-                  setError(null);
-                  setInfoMsg(null);
-                }}
-                className="w-full text-xs text-center text-fg-4 hover:text-fg font-medium pt-1 block"
-              >
-                &larr; Back to sign-in
-              </button>
+              <div className="flex items-center justify-between pt-1">
+                <button type="button" onClick={() => goTo("email")} className="text-xs text-fg-4 hover:text-fg font-medium">
+                  &larr; Back to sign-in
+                </button>
+                <button type="button" onClick={() => goTo("reset_with_code")} className="text-xs text-accent hover:text-accent-dark font-medium">
+                  I have a code from the studio
+                </button>
+              </div>
             </form>
           )}
 
-          {/* ─── STEP: FORGOT PASSWORD VERIFY ───────────────────────────────────── */}
-          {step === "forgot_password_verify" && (
-            <form onSubmit={handleVerifyForgotCode} className="space-y-4">
+          {/* ─── STEP: RESET WITH A STUDIO CODE ─────────────────────────────────── */}
+          {step === "reset_with_code" && (
+            <form onSubmit={handleResetWithCode} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-fg/70 mb-1.5">Enter 5-Digit Code</label>
+                <label htmlFor="reset-email" className="block text-sm font-medium text-fg/70 mb-1.5">Email</label>
                 <input
-                  type="text"
-                  maxLength={5}
-                  value={forgotCode}
-                  onChange={(e) => setForgotCode(e.target.value.replace(/\D/g, ""))}
+                  id="reset-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
                   required
-                  autoFocus
-                  className="w-full px-4 py-3 rounded-xl border border-line bg-surface-2/50 text-fg text-center text-2xl tracking-widest placeholder:text-fg-5 transition-all focus:outline-none focus:border-accent"
-                  placeholder="00000"
+                  autoComplete="email"
+                  className="w-full px-4 py-3 rounded-xl border border-line bg-surface-2/50 text-fg placeholder:text-fg-5 transition-all focus:outline-none focus:border-accent"
+                  placeholder="you@example.com"
                 />
               </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-3 rounded-xl bg-rail text-white font-medium hover:bg-rail/90 transition-colors disabled:opacity-50 [touch-action:manipulation]"
-              >
-                {loading ? "Verifying..." : "Verify Code & Sign In"}
+              <div>
+                <label htmlFor="reset-code" className="block text-sm font-medium text-fg/70 mb-1.5">Reset code</label>
+                <input
+                  id="reset-code"
+                  type="text"
+                  value={forgotCode}
+                  onChange={(e) => setForgotCode(e.target.value.toUpperCase())}
+                  required
+                  maxLength={9}
+                  autoComplete="one-time-code"
+                  className="w-full px-4 py-3 rounded-xl border border-line bg-surface-2/50 text-fg placeholder:text-fg-5 transition-all focus:outline-none focus:border-accent text-center tracking-widest font-mono"
+                  placeholder="XXXX-XXXX"
+                />
+              </div>
+              <div>
+                <label htmlFor="reset-password" className="block text-sm font-medium text-fg/70 mb-1.5">New password</label>
+                <input
+                  id="reset-password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  minLength={MIN_PASSWORD_LENGTH}
+                  autoComplete="new-password"
+                  className="w-full px-4 py-3 rounded-xl border border-line bg-surface-2/50 text-fg placeholder:text-fg-5 transition-all focus:outline-none focus:border-accent"
+                />
+              </div>
+              <div>
+                <label htmlFor="reset-confirm" className="block text-sm font-medium text-fg/70 mb-1.5">Confirm password</label>
+                <input
+                  id="reset-confirm"
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  required
+                  minLength={MIN_PASSWORD_LENGTH}
+                  autoComplete="new-password"
+                  className="w-full px-4 py-3 rounded-xl border border-line bg-surface-2/50 text-fg placeholder:text-fg-5 transition-all focus:outline-none focus:border-accent"
+                />
+              </div>
+              <button type="submit" disabled={loading} className="w-full py-3 rounded-xl bg-rail text-white font-medium hover:bg-rail/90 transition-colors disabled:opacity-50 [touch-action:manipulation]">
+                {loading ? "Saving..." : "Set new password"}
               </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setStep("forgot_password_request");
-                  setError(null);
-                  setInfoMsg(null);
-                }}
-                className="w-full text-xs text-center text-fg-4 hover:text-fg font-medium pt-1 block"
-              >
-                &larr; Request a new code
+              <button type="button" onClick={() => goTo("forgot_password_request")} className="w-full text-xs text-center text-fg-4 hover:text-fg font-medium pt-1">
+                &larr; Back
               </button>
             </form>
           )}

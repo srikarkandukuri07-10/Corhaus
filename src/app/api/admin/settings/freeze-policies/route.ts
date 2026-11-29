@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireOwnerOrManager, requireStaff } from "@/lib/rbac";
 import { createClient } from "@supabase/supabase-js";
 
 export interface FreezePolicy {
@@ -48,6 +49,8 @@ function getServiceClient() {
 // GET: Fetch all freeze policies
 export async function GET() {
   try {
+    const auth = await requireStaff();
+    if (!auth.ok) return auth.response;
     const supabase = getServiceClient();
     const { data } = await supabase
       .from("admin_notifications")
@@ -77,6 +80,8 @@ export async function GET() {
 // POST: Save/update full freeze policies list
 export async function POST(request: Request) {
   try {
+    const auth = await requireOwnerOrManager();
+    if (!auth.ok) return auth.response;
     const body = await request.json();
     const supabase = getServiceClient();
 

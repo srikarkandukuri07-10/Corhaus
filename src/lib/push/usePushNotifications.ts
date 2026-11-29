@@ -13,23 +13,14 @@ function urlBase64ToUint8Array(base64String: string) {
   return outputArray;
 }
 
-const DEFAULT_VAPID_PUBLIC_KEY =
-  "BHoJHnPNCIOTSVgdT4KjMFKTZAJRl4Lu77BosYYzmymPGgDWsyHioP0wF01bkJZ9isYcdYTw8xgcihSUTqVr6ns";
-
-export function usePushNotifications({
-  role = "member",
-  userId,
-}: {
-  role?: "admin" | "staff" | "member";
-  userId?: string | null;
-} = {}) {
+export function usePushNotifications() {
   const [isSupported, setIsSupported] = useState(false);
   const [permission, setPermission] = useState<NotificationPermission>("default");
   const [isSubscribed, setIsSubscribed] = useState(false);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window) {
+    if (process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY && "serviceWorker" in navigator && "PushManager" in window) {
       setIsSupported(true);
       setPermission(Notification.permission);
 
@@ -54,7 +45,7 @@ export function usePushNotifications({
       }
 
       const registration = await navigator.serviceWorker.ready;
-      const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || DEFAULT_VAPID_PUBLIC_KEY;
+      const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!;
 
       let sub = await registration.pushManager.getSubscription();
       if (!sub) {
@@ -82,25 +73,12 @@ export function usePushNotifications({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           subscription: sub.toJSON(),
-          userId: userId || null,
-          role,
         }),
       });
 
       if (res.ok) {
         setIsSubscribed(true);
         setLoading(false);
-        // Also trigger server-side push test
-        fetch("/api/push/test", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            subscription: sub.toJSON(),
-            target: "single",
-            title: "🎉 Notifications Enabled!",
-            message: "You will now receive lock-screen alerts from Corhaus Pilates.",
-          }),
-        }).catch(() => {});
         return true;
       }
     } catch (err) {
@@ -109,7 +87,7 @@ export function usePushNotifications({
       setLoading(false);
     }
     return false;
-  }, [isSupported, role, userId]);
+  }, [isSupported]);
 
   const unsubscribe = useCallback(async () => {
     if (!isSupported) return false;

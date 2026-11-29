@@ -1,152 +1,107 @@
+import { NextResponse } from "next/server";
+import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { createClient as createServerClient } from "@/lib/supabase/server";
-import { createClient } from "@supabase/supabase-js";
-import { isAdminEmail } from "@/lib/constants";
+import { getServiceClient, getUserAccess } from "@/lib/auth/server";
+import type { Access } from "@/lib/auth/rules";
 
 export interface UserRolePermissions {
   role: string;
   roleId: string;
-  permissions: string[]; // array of action_keys e.g. ['members.view', 'members.add']
+  permissions: string[]; // action keys such as "members.view", or ["*"] for Owners
 }
 
-export async function getUserRolePermissions(userBypass?: any): Promise<UserRolePermissions> {
+/**
+ * Owners can do everything. Everyone else, Managers included, has exactly what
+ * their role was given. has_database_permission() enforces the same rule.
+ */
+export async function permissionsForAccess(
+  access: Access,
+  service: SupabaseClient
+): Promise<UserRolePermissions> {
+  if (access.kind === "none") return { role: "Guest", roleId: "guest-default", permissions: [] };
+  if (access.kind !== "staff") return { role: "Member", roleId: "member-default", permissions: [] };
+  if (access.role === "Owner") return { role: "Owner", roleId: "owner-default", permissions: ["*"] };
+
+  const { data: roles, error } = await service.from("roles").select("id, name");
+  if (error) throw new Error(`Could not load roles: ${error.message}`);
+  const role = (roles ?? []).find((r) => r.name.toLowerCase() === access.role.toLowerCase());
+  // Active staff may still sign in when their role was removed, with no permissions.
+  if (!role) return { role: access.role, roleId: "unknown-role", permissions: [] };
+
+  const { data, error: permError } = await service
+    .from("role_permissions")
+    .select("permissions(action_key)")
+    .eq("role_id", role.id);
+  if (permError) throw new Error(`Could not load permissions: ${permError.message}`);
+  const rows = (data ?? []) as unknown as { permissions: { action_key: string } | null }[];
+  return {
+    role: role.name,
+    roleId: role.id,
+    permissions: rows.flatMap((r) => (r.permissions ? [r.permissions.action_key] : [])),
+  };
+}
+
+async function getSignedInUser(): Promise<User | null> {
+  const supabase = await createServerClient();
+  const { data } = await supabase.auth.getUser();
+  return data.user;
+}
+
+/** Fails closed: any error means no access. */
+export async function getUserRolePermissions(
+  knownUser?: Pick<User, "id" | "email"> | null
+): Promise<UserRolePermissions> {
   try {
-    let user = userBypass;
-    if (!user) {
-      const supabase = await createServerClient();
-      const { data } = await supabase.auth.getUser();
-      user = data.user;
-    }
-
-    if (!user) {
-      return {
-        role: "Guest",
-        roleId: "guest-default",
-        permissions: [],
-      };
-    }
-
-    // 1. Super Administrator (Owner) check via admin email bypass
-    if (isAdminEmail(user.email)) {
-      return {
-        role: "Owner",
-        roleId: "owner-default",
-        permissions: ["*"], // '*' wildcard denotes all permissions enabled
-      };
-    }
-
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-    const key = process.env.SUPABASE_SERVICE_ROLE_KEY!;
-    const serviceClient = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
-
-    const normalizedEmail = user.email?.trim().toLowerCase();
-
-    if (normalizedEmail) {
-      // 2. Retrieve the user's staff record matching email (case-insensitive)
-      const { data: staff } = await serviceClient
-        .from("staff_members")
-        .select("id, role, employment_status")
-        .ilike("email", normalizedEmail)
-        .limit(1)
-        .maybeSingle();
-
-      if (staff && staff.employment_status !== "Inactive") {
-        // Active staff member found — they must always be allowed to log in,
-        // even if RBAC role/permission tables are missing or misconfigured.
-        const fallbackRole = staff.role || "Staff";
-
-        try {
-          // Get the corresponding role from DB
-          const { data: roleObj } = await serviceClient
-            .from("roles")
-            .select("id, name")
-            .ilike("name", fallbackRole)
-            .limit(1)
-            .maybeSingle();
-
-          if (roleObj) {
-            // Auto-link/upsert staff_roles entry for self-healing permissions mapping
-            const { data: existingSR } = await serviceClient
-              .from("staff_roles")
-              .select("id, user_id, role_id")
-              .eq("staff_id", staff.id)
-              .limit(1)
-              .maybeSingle();
-
-            if (existingSR) {
-              if (existingSR.user_id !== user.id || existingSR.role_id !== roleObj.id) {
-                await serviceClient
-                  .from("staff_roles")
-                  .update({ user_id: user.id, role_id: roleObj.id })
-                  .eq("id", existingSR.id);
-              }
-            } else {
-              await serviceClient
-                .from("staff_roles")
-                .insert({ staff_id: staff.id, user_id: user.id, role_id: roleObj.id });
-            }
-
-            // Fetch permissions assigned to this role
-            const { data: rolePerms } = await serviceClient
-              .from("role_permissions")
-              .select("permissions(action_key)")
-              .eq("role_id", roleObj.id);
-
-            const permKeys = (rolePerms || [])
-              .map((rp: any) => rp.permissions?.action_key)
-              .filter(Boolean);
-
-            return {
-              role: roleObj.name,
-              roleId: roleObj.id,
-              permissions: permKeys,
-            };
-          }
-        } catch (linkErr) {
-          console.error("RBAC role linkage error (allowing staff login with fallback role):", linkErr);
-        }
-
-        // Fallback: staff exists but RBAC resolution failed — still grant access.
-        return {
-          role: fallbackRole,
-          roleId: `staff-fallback-${staff.id}`,
-          permissions: [],
-        };
-      }
-    }
-
-    // 3. Fallback default for regular members/non-staff users
-    return {
-      role: "Member",
-      roleId: "member-default",
-      permissions: [],
-    };
+    const service = getServiceClient();
+    const user = knownUser ?? (await getSignedInUser());
+    return await permissionsForAccess(await getUserAccess(user, service), service);
   } catch (err) {
     console.error("getUserRolePermissions error:", err);
-    return {
-      role: "Guest",
-      roleId: "guest-default",
-      permissions: [],
-    };
+    return { role: "Guest", roleId: "guest-default", permissions: [] };
   }
 }
 
 export function hasPermission(permissions: string[], actionKey: string): boolean {
-  if (permissions.includes("*")) return true;
-  return permissions.includes(actionKey);
+  return permissions.includes("*") || permissions.includes(actionKey);
 }
 
-export async function verifyApiPermission(actionKey: string) {
-  const { role, permissions } = await getUserRolePermissions();
-  if (role !== "Owner" && !hasPermission(permissions, actionKey)) {
-    const { NextResponse } = await import("next/server");
+export type StaffCheck =
+  | { ok: true; user: User; role: string; permissions: string[]; service: SupabaseClient }
+  | { ok: false; response: NextResponse };
+
+/**
+ * Requires active staff with at least one of the given permissions, or any
+ * active staff when none are given.
+ */
+export async function requireStaff(...anyOf: string[]): Promise<StaffCheck> {
+  const user = await getSignedInUser();
+  if (!user) return { ok: false, response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
+  const { role, permissions } = await getUserRolePermissions(user);
+  const isStaff = role !== "Guest" && role !== "Member";
+  if (!isStaff || (anyOf.length > 0 && !anyOf.some((p) => hasPermission(permissions, p)))) {
     return {
-      authorized: false,
-      response: NextResponse.json(
-        { error: `Access Denied: Missing permission "${actionKey}"` },
-        { status: 403 }
-      ),
+      ok: false,
+      response: NextResponse.json({ error: "You don't have permission to do this." }, { status: 403 }),
     };
   }
-  return { authorized: true };
+  return { ok: true, user, role, permissions, service: getServiceClient() };
 }
 
+/** Studio settings: Owners and Managers only, matching the Settings menu. */
+export async function requireOwnerOrManager(): Promise<StaffCheck> {
+  const check = await requireStaff();
+  if (check.ok && check.role !== "Owner" && check.role !== "Manager") {
+    return {
+      ok: false,
+      response: NextResponse.json({ error: "Only Owners and Managers can do this." }, { status: 403 }),
+    };
+  }
+  return check;
+}
+
+export async function verifyApiPermission(
+  actionKey: string
+): Promise<{ authorized: true; response?: undefined } | { authorized: false; response: NextResponse }> {
+  const check = await requireStaff(actionKey);
+  return check.ok ? { authorized: true } : { authorized: false, response: check.response };
+}

@@ -44,13 +44,9 @@ export async function GET(req: Request) {
     // 1b. Verify granular permission or role
     const { getUserRolePermissions } = await import("@/lib/rbac");
     const userPerms = await getUserRolePermissions(user);
-    const adminEmail = process.env.ADMIN_EMAIL;
-    const isAdminByEmail = adminEmail && user.email?.toLowerCase() === adminEmail.toLowerCase();
 
     const isAuthorized =
-      isAdminByEmail ||
       userPerms.role === "Owner" ||
-      userPerms.role === "Manager" ||
       userPerms.permissions.includes("*") ||
       userPerms.permissions.includes("classes.manage") ||
       userPerms.permissions.includes("classes.view") ||

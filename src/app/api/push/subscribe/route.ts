@@ -1,16 +1,21 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { createClient } from "@/lib/supabase/server";
+import { getServiceClient, getUserAccess } from "@/lib/auth/server";
 
-function getServiceClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
-  return createClient(url, key);
+async function getSubscriber() {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  const access = await getUserAccess(user);
+  return user && access.kind !== "none" ? { userId: user.id, access } : null;
 }
 
 export async function POST(req: Request) {
   try {
+    const subscriber = await getSubscriber();
+    if (!subscriber) return NextResponse.json({ error: "Please sign in." }, { status: 401 });
+
     const body = await req.json();
-    const { subscription, userId, role = "member" } = body;
+    const { subscription } = body;
 
     if (!subscription || !subscription.endpoint || !subscription.keys) {
       return NextResponse.json({ error: "Invalid subscription payload" }, { status: 400 });
@@ -32,8 +37,8 @@ export async function POST(req: Request) {
         endpoint,
         p256dh,
         auth,
-        user_id: userId || null,
-        role: role.toLowerCase(),
+        user_id: subscriber.userId,
+        role: subscriber.access.kind === "staff" ? "staff" : subscriber.access.kind,
         user_agent: userAgent.slice(0, 500),
         updated_at: new Date().toISOString(),
       },
@@ -54,6 +59,9 @@ export async function POST(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
+    const subscriber = await getSubscriber();
+    if (!subscriber) return NextResponse.json({ error: "Please sign in." }, { status: 401 });
+
     const body = await req.json();
     const { endpoint } = body;
 
@@ -62,7 +70,7 @@ export async function DELETE(req: Request) {
     }
 
     const supabase = getServiceClient();
-    await supabase.from("push_subscriptions").delete().eq("endpoint", endpoint);
+    await supabase.from("push_subscriptions").delete().eq("endpoint", endpoint).eq("user_id", subscriber.userId);
 
     return NextResponse.json({ success: true });
   } catch (err: any) {

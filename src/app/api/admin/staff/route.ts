@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import { createClient } from "@supabase/supabase-js";
+import { canManageStaffRole } from "@/lib/auth/rules";
 
 async function getAdminClient(req?: Request) {
   let user: any = null;
@@ -56,7 +57,7 @@ async function getAdminClient(req?: Request) {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
-  return { client: serviceClient, serviceClient, user, profile };
+  return { client: serviceClient, serviceClient, user, profile, role: userPerms.role };
 }
 
 export async function GET(req: Request) {
@@ -206,6 +207,9 @@ export async function POST(req: Request) {
     if (!role) {
       return NextResponse.json({ error: "Role is required." }, { status: 400 });
     }
+    if (!canManageStaffRole(auth.role, role)) {
+      return NextResponse.json({ error: "You can't manage someone with this role." }, { status: 403 });
+    }
     if (!designation) {
       return NextResponse.json({ error: "Designation is required." }, { status: 400 });
     }
@@ -343,6 +347,9 @@ export async function PUT(req: Request) {
     if (!role) {
       return NextResponse.json({ error: "Role is required." }, { status: 400 });
     }
+    if (!canManageStaffRole(auth.role, role)) {
+      return NextResponse.json({ error: "You can't manage someone with this role." }, { status: 403 });
+    }
     if (!designation) {
       return NextResponse.json({ error: "Designation is required." }, { status: 400 });
     }
@@ -375,11 +382,14 @@ export async function PUT(req: Request) {
     if (!updaterActive) return locationDenied("No accessible location found for this account.");
     const { data: existingStaff } = await serviceClient
       .from("staff_members")
-      .select("location_id")
+      .select("location_id, role")
       .eq("id", body.id)
       .maybeSingle();
     if (!existingStaff) {
       return NextResponse.json({ error: "Staff member not found." }, { status: 404 });
+    }
+    if (!canManageStaffRole(auth.role, existingStaff.role || "")) {
+      return NextResponse.json({ error: "You can't manage someone with this role." }, { status: 403 });
     }
     if (existingStaff.location_id && !locAccess.locationIds.includes(existingStaff.location_id)) {
       return locationDenied("This staff member belongs to another location.");
@@ -488,9 +498,12 @@ export async function PATCH(req: Request) {
     const { getLocationAccess, resolveActiveLocation, locationDenied } = await import("@/lib/location");
     const patchAccess = await getLocationAccess(auth.user);
     if (!resolveActiveLocation(patchAccess, req)) return locationDenied("No accessible location found for this account.");
-    const { data: patchTarget } = await serviceClient.from("staff_members").select("location_id").eq("id", id).maybeSingle();
+    const { data: patchTarget } = await serviceClient.from("staff_members").select("location_id, role").eq("id", id).maybeSingle();
     if (!patchTarget) {
       return NextResponse.json({ error: "Staff member not found." }, { status: 404 });
+    }
+    if (!canManageStaffRole(auth.role, patchTarget.role || "")) {
+      return NextResponse.json({ error: "You can't manage someone with this role." }, { status: 403 });
     }
     if (patchTarget.location_id && !patchAccess.locationIds.includes(patchTarget.location_id)) {
       return locationDenied("This staff member belongs to another location.");
@@ -521,7 +534,7 @@ export async function PATCH(req: Request) {
 export async function DELETE(req: Request) {
   try {
     const { verifyApiPermission } = await import("@/lib/rbac");
-    const check = await verifyApiPermission("staff.edit");
+    const check = await verifyApiPermission("staff.delete");
     if (!check.authorized) return check.response!;
 
     const auth = await getAdminClient();
@@ -540,6 +553,9 @@ export async function DELETE(req: Request) {
     const { data: target } = await serviceClient.from("staff_members").select("role, employment_status, location_id").eq("id", id).maybeSingle();
     if (!target) {
       return NextResponse.json({ error: "Staff member not found." }, { status: 404 });
+    }
+    if (!canManageStaffRole(auth.role, target.role || "")) {
+      return NextResponse.json({ error: "You can't manage someone with this role." }, { status: 403 });
     }
     // Branch isolation: only delete staff inside the updater's access set.
     const { getLocationAccess, resolveActiveLocation, locationDenied } = await import("@/lib/location");

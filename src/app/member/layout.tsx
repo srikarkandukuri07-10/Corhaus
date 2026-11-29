@@ -1,5 +1,6 @@
 "use client";
 
+import { emailPattern } from "@/lib/email-match";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -65,56 +66,21 @@ export default function MemberLayout({
           setNeedsPassword(true);
         }
 
-        const profilePromise = supabase
-          .from("profiles")
-          .select("role, phone_number")
-          .eq("id", user.id)
-          .maybeSingle();
-
-        const { data: profile, error: profileError } = (await Promise.race([profilePromise, timeoutPromise])) as any;
-
-        if (profileError) {
-          // Same loop guard as above: clear the server session before leaving.
-          try {
-            await fetch("/api/auth/signout", { method: "POST", cache: "no-store" });
-          } catch {}
-          await supabase.auth.signOut();
-          router.push("/auth/login");
-          return;
-        }
-
-        if (profile?.role === "admin") {
-          router.push("/admin");
-          return;
-        }
-
         const userEmail = (user.email || "").trim().toLowerCase();
-        const userPhone = user.user_metadata?.phone_number || (user as any).phone || profile?.phone_number || "";
 
         const memberPromise = supabase
           .from("approved_members")
-          .select("id, phone_number, membership_status")
-          .ilike("email", userEmail)
+          .select("id, membership_status")
+          .ilike("email", emailPattern(userEmail))
           .limit(1)
           .maybeSingle();
 
         const { data: memberRecord } = (await Promise.race([memberPromise, timeoutPromise])) as any;
 
-        const isActiveStatus = memberRecord && (memberRecord.membership_status || "").trim().toLowerCase() === "active";
+        const isActiveStatus =
+          memberRecord && ["active", "frozen"].includes((memberRecord.membership_status || "").trim().toLowerCase());
 
-        // Canonical phone verification
-        let isPhoneMatched = true;
-        if (userPhone && memberRecord?.phone_number) {
-          const uDigits = userPhone.replace(/\D/g, "");
-          const mDigits = memberRecord.phone_number.replace(/\D/g, "");
-          const u10 = uDigits.length >= 10 ? uDigits.slice(-10) : uDigits;
-          const m10 = mDigits.length >= 10 ? mDigits.slice(-10) : mDigits;
-          if (u10 && m10 && u10 !== m10) {
-            isPhoneMatched = false;
-          }
-        }
-
-        if (!isActiveStatus || !isPhoneMatched) {
+        if (!isActiveStatus) {
           if (timeoutId) clearTimeout(timeoutId);
           // Server signout FIRST: client-side signOut alone cannot clear the
           // httpOnly session cookies, and the proxy would bounce us right back
@@ -182,6 +148,18 @@ export default function MemberLayout({
     };
   }, [router, supabase]);
 
+  useEffect(() => {
+    if (!isMember) return;
+    const LAST_REMINDER_KEY = "corhaus_member_session_rem_ts";
+    const lastCheck = localStorage.getItem(LAST_REMINDER_KEY);
+    const now = Date.now();
+    // Remind every 3 days if browser notification is granted
+    if (!lastCheck || (now - Number(lastCheck)) > 259200000) {
+      localStorage.setItem(LAST_REMINDER_KEY, String(now));
+      fetch("/api/member/reminders", { method: "POST" }).catch(() => {});
+    }
+  }, [isMember]);
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-canvas p-4">
@@ -228,18 +206,6 @@ export default function MemberLayout({
       </div>
     );
   }
-
-  useEffect(() => {
-    if (!isMember) return;
-    const LAST_REMINDER_KEY = "corhaus_member_session_rem_ts";
-    const lastCheck = localStorage.getItem(LAST_REMINDER_KEY);
-    const now = Date.now();
-    // Remind every 3 days if browser notification is granted
-    if (!lastCheck || (now - Number(lastCheck)) > 259200000) {
-      localStorage.setItem(LAST_REMINDER_KEY, String(now));
-      fetch("/api/member/reminders", { method: "POST" }).catch(() => {});
-    }
-  }, [isMember]);
 
   if (!isMember) return null;
 

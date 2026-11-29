@@ -44,14 +44,7 @@ export async function POST(req: Request) {
 
     const { verifyApiPermission } = await import("@/lib/rbac");
     const check = await verifyApiPermission("classes.create");
-    // Fallback to broader check if verifyApiPermission not configured for this key
-    if (!check.authorized) {
-      const { getUserRolePermissions } = await import("@/lib/rbac");
-      const perms = await getUserRolePermissions(user);
-      const byEmail = process.env.ADMIN_EMAIL && user.email?.toLowerCase() === process.env.ADMIN_EMAIL.toLowerCase();
-      const ok = Boolean(byEmail || perms.role === "Owner" || perms.role === "Manager" || perms.permissions.includes("*") || perms.permissions.includes("classes.create") || perms.permissions.includes("classes.manage"));
-      if (!ok) return check.response!;
-    }
+    if (!check.authorized) return check.response;
 
     const body = await req.json();
     const payload = body.payload || body;
@@ -98,13 +91,7 @@ export async function PUT(req: Request) {
 
     const { verifyApiPermission } = await import("@/lib/rbac");
     const check = await verifyApiPermission("classes.create");
-    if (!check.authorized) {
-      const { getUserRolePermissions } = await import("@/lib/rbac");
-      const perms = await getUserRolePermissions(user);
-      const byEmail = process.env.ADMIN_EMAIL && user.email?.toLowerCase() === process.env.ADMIN_EMAIL.toLowerCase();
-      const ok = Boolean(byEmail || perms.role === "Owner" || perms.role === "Manager" || perms.permissions.includes("*") || perms.permissions.includes("classes.create") || perms.permissions.includes("classes.manage"));
-      if (!ok) return check.response!;
-    }
+    if (!check.authorized) return check.response;
 
     const body = await req.json();
     const { id, name: nameKey, payload } = body as { id?: string; name?: string; payload: Record<string, unknown> };
@@ -160,13 +147,7 @@ export async function DELETE(req: Request) {
 
     const { verifyApiPermission } = await import("@/lib/rbac");
     const check = await verifyApiPermission("classes.delete");
-    if (!check.authorized) {
-      const { getUserRolePermissions } = await import("@/lib/rbac");
-      const perms = await getUserRolePermissions(user);
-      const byEmail = process.env.ADMIN_EMAIL && user.email?.toLowerCase() === process.env.ADMIN_EMAIL.toLowerCase();
-      const ok = Boolean(byEmail || perms.role === "Owner" || perms.role === "Manager" || perms.permissions.includes("*") || perms.permissions.includes("classes.delete") || perms.permissions.includes("classes.create") || perms.permissions.includes("classes.manage"));
-      if (!ok) return check.response!;
-    }
+    if (!check.authorized) return check.response;
 
     const { searchParams } = new URL(req.url);
     let id = searchParams.get("id");

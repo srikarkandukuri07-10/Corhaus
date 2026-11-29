@@ -1,5 +1,6 @@
 "use client";
 
+import { emailPattern } from "@/lib/email-match";
 import { useEffect, useState, useCallback, useMemo, useTransition, Suspense } from "react";
 import { useLockBody } from "@/lib/useLockBody";
 import { createClient } from "@/lib/supabase/client";
@@ -8,6 +9,7 @@ import { useActiveLocation } from "@/lib/useActiveLocation";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { WhatsAppIcon } from "@/components/icons/WhatsAppIcon";
+import ResetCodeButton from "@/components/admin/reset-code-button";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -808,8 +810,7 @@ function MembersPageContent() {
 
     // If re-adding a previously removed member, remove any duplicate approved_members row and reactivate profile role
     try {
-      await supabase.from("approved_members").delete().ilike("email", cleanEmail);
-      await supabase.from("profiles").update({ role: "member" }).ilike("email", cleanEmail);
+      await supabase.from("approved_members").delete().ilike("email", emailPattern(cleanEmail));
     } catch (_) {}
 
     let resolvedLocationId = activeLocationId;
@@ -921,7 +922,7 @@ function MembersPageContent() {
         const { data: profRows } = await supabase
           .from("profiles")
           .select("id")
-          .ilike("email", member.email.trim());
+          .ilike("email", emailPattern(member.email.trim()));
         (profRows || []).forEach((p) => {
           if (p?.id && !attendanceMemberIds.includes(p.id)) attendanceMemberIds.push(p.id);
         });
@@ -973,7 +974,7 @@ function MembersPageContent() {
         const { data: c3 } = await supabase
           .from("customers")
           .select("id")
-          .ilike("email", member.email.trim());
+          .ilike("email", emailPattern(member.email.trim()));
         c3?.forEach((c) => { if (c?.id && !custIds.includes(c.id)) custIds.push(c.id); });
       }
     } catch (e) {
@@ -1003,7 +1004,7 @@ function MembersPageContent() {
         const { data: inv3 } = await supabase
           .from("invoices")
           .select("*")
-          .ilike("customer_email", member.email.trim());
+          .ilike("customer_email", emailPattern(member.email.trim()));
         if (inv3) rawInvoices.push(...inv3);
       }
     } catch (e) {
@@ -1659,6 +1660,8 @@ function MembersPageContent() {
                   </select>
                 </div>
               </div>
+
+              <ResetCodeButton key={editingMember.id} kind="member" id={editingMember.id} />
 
               {/* Action Buttons */}
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-border-input">

@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import { createClient } from "@supabase/supabase-js";
-import { isAdminEmail } from "@/lib/constants";
 import { getLocationAccess } from "@/lib/location";
 
 function service() {
@@ -18,7 +17,7 @@ async function requireOwner() {
   if (!user) return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
   const { getUserRolePermissions } = await import("@/lib/rbac");
   const perms = await getUserRolePermissions(user);
-  if (perms.role !== "Owner" && !isAdminEmail(user.email)) {
+  if (perms.role !== "Owner") {
     return { error: NextResponse.json({ error: "Forbidden: Owner access required." }, { status: 403 }) };
   }
   return { user };
@@ -27,13 +26,11 @@ async function requireOwner() {
 /** Authorized locations with details (owner sees all active; staff see own). */
 export async function GET() {
   try {
-    const supabase = await createServerClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const { requireStaff } = await import("@/lib/rbac");
+    const auth = await requireStaff();
+    if (!auth.ok) return auth.response;
 
-    const access = await getLocationAccess(user);
+    const access = await getLocationAccess(auth.user);
     if (access.locationIds.length === 0) {
       return NextResponse.json({ locations: [] });
     }

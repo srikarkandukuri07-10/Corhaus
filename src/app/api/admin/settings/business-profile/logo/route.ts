@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireOwnerOrManager } from "@/lib/rbac";
 import { createClient } from "@supabase/supabase-js";
 
 const MAX_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB
@@ -13,6 +14,8 @@ function getServiceClient() {
 
 export async function POST(request: Request) {
   try {
+    const auth = await requireOwnerOrManager();
+    if (!auth.ok) return auth.response;
     const formData = await request.formData();
     const file = formData.get("file") as File | null;
 

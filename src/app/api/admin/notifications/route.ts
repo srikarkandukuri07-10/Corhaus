@@ -9,17 +9,6 @@ async function verifyAdmin() {
     return { error: "Unauthorized", status: 401 };
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  const isAdmin = profile?.role === "admin" || user.email === process.env.ADMIN_EMAIL;
-  if (!isAdmin) {
-    return { error: "Forbidden", status: 403 };
-  }
-
   return { user };
 }
 

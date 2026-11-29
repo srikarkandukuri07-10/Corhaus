@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
+    "verify:auth": "npx tsx --test scripts/verify-auth.ts",
     "verify:whatsapp": "npx tsx scripts/verify-whatsapp-logic.ts"
   },
   "dependencies": {

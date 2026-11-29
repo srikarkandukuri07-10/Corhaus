@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import { createClient } from "@supabase/supabase-js";
+import { isDeveloperEmail } from "@/lib/constants";
 
 function getServiceSupabase() {
   return createClient(
@@ -10,33 +11,18 @@ function getServiceSupabase() {
   );
 }
 
+/** Tickets need a profile row. Never changes one that already exists. */
 async function ensureProfile(supabase: any, user: any) {
-  try {
-    const { isDeveloperEmail } = await import("@/lib/constants");
-    const role = isDeveloperEmail(user.email) ? "developer" : (user.email === "admin@corhaus.com" ? "admin" : "member");
-    const { error } = await supabase.from("profiles").upsert(
-      {
-        id: user.id,
-        email: user.email || "",
-        full_name: user.user_metadata?.full_name || user.email?.split("@")[0] || "User",
-        role,
-      },
-      { onConflict: "id" }
-    );
-    if (error && error.message?.includes("profiles_role_check")) {
-      await supabase.from("profiles").upsert(
-        {
-          id: user.id,
-          email: user.email || "",
-          full_name: user.user_metadata?.full_name || user.email?.split("@")[0] || "User",
-          role: "admin",
-        },
-        { onConflict: "id" }
-      );
-    }
-  } catch (err) {
-    console.error("Profile upsert error:", err);
-  }
+  const { error } = await supabase.from("profiles").upsert(
+    {
+      id: user.id,
+      email: user.email || "",
+      full_name: user.email?.split("@")[0] || "User",
+      role: "member",
+    },
+    { onConflict: "id", ignoreDuplicates: true }
+  );
+  if (error) console.error("Profile create error:", error.message);
 }
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -52,14 +38,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     const supabase = getServiceSupabase();
     await ensureProfile(supabase, user);
 
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", user.id)
-      .maybeSingle();
-
-    const { isDeveloperEmail } = await import("@/lib/constants");
-    const isDeveloper = profile?.role === "developer" || isDeveloperEmail(user.email);
+    const isDeveloper = isDeveloperEmail(user.email);
 
     // 1. Fetch ticket
     const { data: ticket, error: ticketError } = await supabase
@@ -147,13 +126,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     const supabase = getServiceSupabase();
     await ensureProfile(supabase, user);
 
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", user.id)
-      .maybeSingle();
-
-    const isDeveloper = profile?.role === "developer" || user.email === "kandukurisrikar10@gmail.com";
+    const isDeveloper = isDeveloperEmail(user.email);
 
     const { data: ticket } = await supabase
       .from("support_tickets")

@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import { createClient } from "@supabase/supabase-js";
-import { isAdminEmail } from "@/lib/constants";
 
 function service() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
@@ -20,7 +19,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
     const { getUserRolePermissions } = await import("@/lib/rbac");
     const perms = await getUserRolePermissions(user);
-    if (perms.role !== "Owner" && !isAdminEmail(user.email)) {
+    if (perms.role !== "Owner") {
       return NextResponse.json({ error: "Forbidden: Owner access required." }, { status: 403 });
     }
 

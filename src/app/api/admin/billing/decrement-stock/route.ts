@@ -1,30 +1,32 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-
-function getServiceClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY!;
-  return createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
-}
+import { getLocationAccess, locationDenied, resolveActiveLocation } from "@/lib/location";
+import { requireStaff } from "@/lib/rbac";
 
 export async function POST(req: Request) {
   try {
+    const auth = await requireStaff("billing.create");
+    if (!auth.ok) return auth.response;
+    const locationId = resolveActiveLocation(await getLocationAccess(auth.user), req);
+    if (!locationId) return locationDenied();
+
     const body = await req.json();
     const items: { id: string; quantity: number }[] = body.items || [];
     if (!Array.isArray(items) || items.length === 0) {
       return NextResponse.json({ success: true, updated: [] });
     }
 
-    const service = getServiceClient();
+    const { service } = auth;
     const updated: { id: string; oldStock: number | null; newStock: number | null }[] = [];
 
     for (const item of items) {
-      if (!item.id || !item.quantity) continue;
+      // A negative quantity would add stock instead of removing it.
+      if (!item.id || !Number.isInteger(item.quantity) || item.quantity <= 0) continue;
 
       const { data: current, error: getErr } = await service
         .from("billing_plan_items")
         .select("id, name, stock_quantity")
         .eq("id", item.id)
+        .eq("location_id", locationId)
         .maybeSingle();
 
       if (getErr || !current) continue;

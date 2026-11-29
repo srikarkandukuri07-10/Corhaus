@@ -139,7 +139,7 @@ export default function BookingsPage() {
   useEffect(() => {
     async function fetchPolicy() {
       try {
-        const res = await fetch("/api/admin/settings/cancellation-policy");
+        const res = await fetch("/api/member/cancellation-policy");
         const data = await res.json();
         if (data?.policy) {
           const totalMin = data.policy.total_minutes || 360;

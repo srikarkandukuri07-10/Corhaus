@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireOwnerOrManager, requireStaff } from "@/lib/rbac";
 import { createClient } from "@supabase/supabase-js";
 import { getCancellationPolicy, DEFAULT_CANCELLATION_POLICY, CancellationPolicyData } from "@/lib/cancellationPolicy";
 
@@ -11,6 +12,8 @@ function getServiceClient() {
 // GET: Fetch cancellation policy
 export async function GET() {
   try {
+    const auth = await requireStaff();
+    if (!auth.ok) return auth.response;
     const policy = await getCancellationPolicy();
     return NextResponse.json({ policy });
   } catch (err: any) {
@@ -22,6 +25,8 @@ export async function GET() {
 // POST: Save/update cancellation policy
 export async function POST(request: Request) {
   try {
+    const auth = await requireOwnerOrManager();
+    if (!auth.ok) return auth.response;
     const body = await request.json();
     const supabase = getServiceClient();
 

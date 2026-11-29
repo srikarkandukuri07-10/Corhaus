@@ -15,8 +15,7 @@ async function getMemberData() {
 
   // Find member record using canonical authorization check
   const { verifyCanonicalMemberAuthorization } = await import("@/lib/auth-canonical");
-  const userPhone = user.user_metadata?.phone_number || (user as any).phone || null;
-  const authResult = await verifyCanonicalMemberAuthorization(user.email, userPhone);
+  const authResult = await verifyCanonicalMemberAuthorization(user);
 
   if (!authResult.authorized || !authResult.member) {
     return { error: authResult.error || "Approved active member profile not found", status: 403 };

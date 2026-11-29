@@ -7,9 +7,9 @@ export async function GET(req: Request) {
     const supabaseServer = await createServerClient();
     const { data: { user } } = await supabaseServer.auth.getUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const { getUserRolePermissions } = await import("@/lib/rbac");
+    const { getUserRolePermissions, hasPermission } = await import("@/lib/rbac");
     const perms = await getUserRolePermissions(user);
-    if (perms.role === "Member" || perms.role === "Guest") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!hasPermission(perms.permissions, "classes.view")) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     // Branch isolation: verified active location (class_types stay global catalogue).
     const { getLocationAccess, resolveActiveLocation, locationDenied } = await import("@/lib/location");

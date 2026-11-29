@@ -12,15 +12,9 @@
 
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { isAdminEmail } from "@/lib/constants";
+import { getUserAccess } from "@/lib/auth/server";
 
 export const LOCATION_COOKIE = "corhaus-location";
-
-const SUPER_ADMINS = [
-  "srikarkandukuri07@gmail.com",
-  "vkalladi@gmail.com",
-  "kandukurisrikar10@gmail.com",
-];
 
 export type LocationKind = "owner" | "staff" | "member" | "none";
 
@@ -40,12 +34,7 @@ function serviceClient() {
   );
 }
 
-function isSuperAdmin(email: string): boolean {
-  const e = email.trim().toLowerCase();
-  return SUPER_ADMINS.includes(e) || isAdminEmail(e);
-}
-
-/** Load the branch access set for an authenticated user. Never throws. */
+/** Load the branch access set for an authenticated user. */
 export async function getLocationAccess(user: { id: string; email?: string | null } | null): Promise<LocationAccess> {
   const email = (user?.email || "").trim().toLowerCase();
   if (!user || !email) {
@@ -53,25 +42,18 @@ export async function getLocationAccess(user: { id: string; email?: string | nul
   }
   const service = serviceClient();
 
-  // Super-admins / Owners: every active branch (mirrors user_location_ids()).
-  if (isSuperAdmin(email)) {
+  const access = await getUserAccess(user, service);
+
+  // Owners and developers: every active branch (mirrors user_location_ids()).
+  if (access.kind === "developer" || (access.kind === "staff" && access.role === "Owner")) {
     const { data } = await service.from("locations").select("id").eq("status", "active");
     return { userId: user.id, email, kind: "owner", locationIds: (data || []).map((l: any) => l.id) };
   }
 
   // Staff (incl. Owner-role staff): primary branch + explicit mappings.
-  try {
-    const { data: staff } = await service
-      .from("staff_members")
-      .select("id, role, employment_status, location_id")
-      .ilike("email", email)
-      .limit(1)
-      .maybeSingle();
-    if (staff && staff.employment_status !== "Inactive") {
-      if ((staff.role || "") === "Owner") {
-        const { data } = await service.from("locations").select("id").eq("status", "active");
-        return { userId: user.id, email, kind: "owner", locationIds: (data || []).map((l: any) => l.id) };
-      }
+  if (access.kind === "staff") {
+    const staff = access.staff;
+    if (staff) {
       const ids = new Set<string>();
       if (staff.location_id) {
         const { data: loc } = await service.from("locations").select("id").eq("id", staff.location_id).eq("status", "active").maybeSingle();
@@ -89,21 +71,12 @@ export async function getLocationAccess(user: { id: string; email?: string | nul
         return { userId: user.id, email, kind: "staff", locationIds: [...ids] };
       }
     }
-  } catch {}
+  }
 
-  // Members: exactly their own branch (any membership status).
-  try {
-    const { data: member } = await service
-      .from("approved_members")
-      .select("location_id, locations!inner(id, status)")
-      .ilike("email", email)
-      .limit(1)
-      .maybeSingle();
-    const locId = (member as any)?.location_id as string | undefined;
-    if (locId) {
-      return { userId: user.id, email, kind: "member", locationIds: [locId] };
-    }
-  } catch {}
+  // Members: exactly their own branch.
+  if (access.kind === "member" && access.member.location_id) {
+    return { userId: user.id, email, kind: "member", locationIds: [access.member.location_id] };
+  }
 
   return { userId: user.id, email, kind: "none", locationIds: [] };
 }

@@ -9,7 +9,7 @@ function getServiceClient() {
   return createClient(url, key);
 }
 
-async function verifyAdminAuth() {
+async function verifyAdminAuth(permission: string) {
   try {
     const supabaseServer = await createServerClient();
     const { data: { user } } = await supabaseServer.auth.getUser();
@@ -17,15 +17,11 @@ async function verifyAdminAuth() {
 
     const { getUserRolePermissions } = await import("@/lib/rbac");
     const userPerms = await getUserRolePermissions(user);
-    const adminEmail = process.env.ADMIN_EMAIL;
-    const isAdminByEmail = adminEmail && user.email?.toLowerCase() === adminEmail.toLowerCase();
 
     return (
-      isAdminByEmail ||
       userPerms.role === "Owner" ||
-      userPerms.role === "Manager" ||
       userPerms.permissions.includes("*") ||
-      userPerms.permissions.includes("classes.view")
+      userPerms.permissions.includes(permission)
     );
   } catch {
     return false;
@@ -34,7 +30,7 @@ async function verifyAdminAuth() {
 
 export async function GET() {
   try {
-    const isAuth = await verifyAdminAuth();
+    const isAuth = await verifyAdminAuth("classes.view");
     if (!isAuth) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -57,7 +53,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const isAuth = await verifyAdminAuth();
+    const isAuth = await verifyAdminAuth("classes.delete");
     if (!isAuth) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -140,7 +136,7 @@ export async function POST(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
-    const isAuth = await verifyAdminAuth();
+    const isAuth = await verifyAdminAuth("classes.delete");
     if (!isAuth) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }

@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import { createClient } from "@supabase/supabase-js";
-import { isAdminEmail } from "@/lib/constants";
 
 async function getAdminUser() {
   try {
@@ -24,12 +23,9 @@ export async function POST(req: Request) {
     // 2. Authorize admin/manager role or members.delete permission
     const { getUserRolePermissions } = await import("@/lib/rbac");
     const userPerms = await getUserRolePermissions(user);
-    const isSuperAdmin = isAdminEmail(user.email);
 
     const isAuthorized =
-      isSuperAdmin ||
       userPerms.role === "Owner" ||
-      userPerms.role === "Manager" ||
       userPerms.permissions.includes("*") ||
       userPerms.permissions.includes("members.delete") ||
       userPerms.permissions.includes("members.manage");
@@ -38,12 +34,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Forbidden: You lack permission to delete members." }, { status: 403 });
     }
 
-    const { memberId, email } = await req.json();
-    if (!memberId || !email) {
-      return NextResponse.json({ error: "Member ID and email are required." }, { status: 400 });
+    const { memberId } = await req.json();
+    if (!memberId) {
+      return NextResponse.json({ error: "Member ID is required." }, { status: 400 });
     }
-
-    const cleanEmail = email.trim().toLowerCase();
 
     // 3. Branch isolation check
     const { getLocationAccess, resolveActiveLocation, locationDenied } = await import("@/lib/location");
@@ -72,17 +66,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: delError.message }, { status: 500 });
     }
 
-    // 6. Demote profile role so stale member sessions cannot claim member authorization
-    try {
-      await supabase
-        .from("profiles")
-        .update({ role: "inactive" })
-        .ilike("email", cleanEmail);
-    } catch (profErr) {
-      console.warn("[ADMIN DELETE MEMBER] profile role update warning:", profErr);
-    }
-
-    // 7. Note: Historical financial (invoices, customers) and historical attendance/bookings
+    // Access is checked against this list on every request, so it ends now.
+    // Note: Historical financial (invoices, customers) and historical attendance/bookings
     // are PERMANENTLY PRESERVED for audit and accounting integrity.
     return NextResponse.json({
       success: true,

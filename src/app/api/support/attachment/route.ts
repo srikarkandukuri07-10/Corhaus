@@ -44,7 +44,6 @@ export async function GET(req: Request) {
     const hasSupportView = userPerms.permissions.includes("support.view") || 
                            userPerms.permissions.includes("*") || 
                            userPerms.role === "Owner" || 
-                           userPerms.role === "Manager" ||
                            isDeveloperEmail(user.email);
 
     let isAuthorized = false;

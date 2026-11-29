@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
 import { sendPushToRole, sendPushToUser } from "@/lib/push/service";
+import { requireStaff } from "@/lib/rbac";
 
 export async function POST(req: Request) {
   try {
+    const auth = await requireStaff("billing.create");
+    if (!auth.ok) return auth.response;
+
     const body = await req.json();
     const { memberId, memberName, amount, paymentMethod = "UPI/Card", invoiceNumber } = body;
 

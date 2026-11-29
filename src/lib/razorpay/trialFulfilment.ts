@@ -1,3 +1,4 @@
+import { emailPattern } from "@/lib/email-match";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 /**
@@ -112,7 +113,7 @@ export async function ensureTrialInvoice(
     const { data: existingCustomer } = await service
       .from("customers")
       .select("id")
-      .ilike("email", args.email)
+      .ilike("email", emailPattern(args.email))
       .maybeSingle();
     if (existingCustomer) customerId = existingCustomer.id;
     else {
@@ -423,7 +424,7 @@ export async function fulfilTrialFromOrder(
       const { data: approvedMember } = await service
         .from("approved_members")
         .select("id")
-        .ilike("email", email)
+        .ilike("email", emailPattern(email))
         .maybeSingle();
       if (approvedMember && cls?.id) {
         const { data: existingBooking } = await service

@@ -452,26 +452,8 @@ export default function CreateBillPage() {
       // 2. Invoice number generation via saved Invoice Settings
       let invNum = "";
       try {
-        const setRes = await fetch("/api/admin/settings/invoice");
-        const setData = await setRes.json();
-        if (setData && setData.settings) {
-          const s = setData.settings;
-          const yearStr = new Date().getFullYear().toString();
-          const prefix = (s.invoice_prefix || "INV").toUpperCase();
-          const rawNum = Math.max(1, s.next_invoice_number || 1);
-          const paddedNum = String(rawNum).padStart(5, "0");
-          invNum = `${prefix}-${yearStr}-${paddedNum}`;
-
-          // Increment next_invoice_number for future invoices
-          await fetch("/api/admin/settings/invoice", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              ...s,
-              next_invoice_number: rawNum + 1,
-            }),
-          });
-        }
+        const res = await fetch("/api/admin/billing/invoice-number", { method: "POST" });
+        if (res.ok) invNum = (await res.json()).invoiceNumber || "";
       } catch (err) {
         console.error("Failed to generate invoice number from settings:", err);
       }

@@ -1,8 +1,8 @@
+import { emailPattern } from "@/lib/email-match";
 import { NextResponse } from "next/server";
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import { createClient } from "@supabase/supabase-js";
 import { parseClassTimeAsIst } from "@/lib/date-utils";
-import { isAdminEmail } from "@/lib/constants";
 
 async function getAuthenticatedUser(req: Request) {
   const authHeader = req.headers.get("authorization");
@@ -44,14 +44,9 @@ export async function POST(req: Request) {
     // 2. Enforce server-side authorization
     const { getUserRolePermissions } = await import("@/lib/rbac");
     const userPerms = await getUserRolePermissions(user);
-    const adminEmail = process.env.ADMIN_EMAIL;
-    const isAdminByEmail = adminEmail && user.email?.toLowerCase() === adminEmail.toLowerCase();
 
     const isAuthorized =
-      isAdminByEmail ||
-      isAdminEmail(user.email) ||
       userPerms.role === "Owner" ||
-      userPerms.role === "Manager" ||
       userPerms.permissions.includes("*") ||
       userPerms.permissions.includes("attendance.manual") ||
       userPerms.permissions.includes("attendance.scan") ||
@@ -187,7 +182,7 @@ export async function POST(req: Request) {
         const { data: pByEmail } = await service
           .from("profiles")
           .select("id")
-          .ilike("email", am.email.trim())
+          .ilike("email", emailPattern(am.email.trim()))
           .maybeSingle();
 
         if (pByEmail?.id) {

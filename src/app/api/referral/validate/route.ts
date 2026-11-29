@@ -1,3 +1,4 @@
+import { emailPattern } from "@/lib/email-match";
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rateLimit";
@@ -54,7 +55,7 @@ export async function POST(request: Request) {
     const { data: approvedMember, error: memberError } = await serviceClient
       .from("approved_members")
       .select("full_name, membership_status")
-      .ilike("email", referralCode.member_email)
+      .ilike("email", emailPattern(referralCode.member_email))
       .single();
 
     if (memberError || !approvedMember || (approvedMember.membership_status || "").toLowerCase() !== "active") {

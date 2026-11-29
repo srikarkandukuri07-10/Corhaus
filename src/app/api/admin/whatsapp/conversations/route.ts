@@ -43,13 +43,9 @@ export async function GET(req: Request) {
 
     const { getUserRolePermissions } = await import("@/lib/rbac");
     const userPerms = await getUserRolePermissions(user);
-    const adminEmail = process.env.ADMIN_EMAIL;
-    const isAdminByEmail = adminEmail && user.email?.toLowerCase() === adminEmail.toLowerCase();
 
     const isAuthorized =
-      isAdminByEmail ||
       userPerms.role === "Owner" ||
-      userPerms.role === "Manager" ||
       userPerms.permissions.includes("*") ||
       userPerms.permissions.includes("members.view") ||
       userPerms.permissions.includes("whatsapp.view");

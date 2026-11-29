@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireOwnerOrManager, requireStaff } from "@/lib/rbac";
 import { createClient } from "@supabase/supabase-js";
 
 export interface BusinessProfileData {
@@ -75,6 +76,8 @@ function getServiceClient() {
 // ─── GET /api/admin/settings/business-profile ──────────────────────────────
 export async function GET() {
   try {
+    const auth = await requireStaff();
+    if (!auth.ok) return auth.response;
     const supabase = getServiceClient();
 
     const { data, error } = await supabase
@@ -134,6 +137,8 @@ export async function GET() {
 // ─── POST /api/admin/settings/business-profile ─────────────────────────────
 export async function POST(request: Request) {
   try {
+    const auth = await requireOwnerOrManager();
+    if (!auth.ok) return auth.response;
     const body = await request.json();
     const supabase = getServiceClient();
 

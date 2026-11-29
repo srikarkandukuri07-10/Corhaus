@@ -1,3 +1,4 @@
+import { emailPattern } from "@/lib/email-match";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
@@ -224,7 +225,7 @@ export async function POST(req: Request) {
 
     // Create booking via the existing booking logic
     // Only possible when a real classes row exists and the user is an approved member
-    const { data: approvedMember } = await service.from("approved_members").select("id").ilike("email", emailLower).maybeSingle();
+    const { data: approvedMember } = await service.from("approved_members").select("id").ilike("email", emailPattern(emailLower)).maybeSingle();
     if (approvedMember && cls.id) {
       // Check capacity again and create booking
       const { data: existingBooking } = await service.from("bookings").select("id").eq("class_id", cls.id).eq("member_id", approvedMember.id).maybeSingle();

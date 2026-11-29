@@ -10,6 +10,7 @@
 //      a retried request, a double click or two overlapping code paths cannot
 //      produce two messages.
 
+import { emailPattern } from "@/lib/email-match";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { normalizeIndianPhone } from "./phone";
 import {
@@ -109,7 +110,7 @@ async function loadContext(
   if (input.approvedMemberId) {
     memberQuery = memberQuery.eq("id", input.approvedMemberId);
   } else if (input.authUserEmail) {
-    memberQuery = memberQuery.ilike("email", input.authUserEmail);
+    memberQuery = memberQuery.ilike("email", emailPattern(input.authUserEmail));
   } else if (input.authUserId) {
     memberQuery = memberQuery.eq("id", input.authUserId);
   } else {
@@ -170,7 +171,7 @@ async function loadContext(
     const { data: memberProfile } = await supabase
       .from("profiles")
       .select("id")
-      .ilike("email", member.email as string)
+      .ilike("email", emailPattern(member.email as string))
       .maybeSingle();
 
     const validMemberIds = [member.id as string, (memberProfile?.id as string) ?? null]

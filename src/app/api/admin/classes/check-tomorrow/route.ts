@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireStaff } from "@/lib/rbac";
 import { createClient } from "@supabase/supabase-js";
 import { sendPushToRole } from "@/lib/push/service";
 
@@ -14,6 +15,8 @@ export async function POST() {
 
 export async function GET() {
   try {
+    const auth = await requireStaff("classes.view");
+    if (!auth.ok) return auth.response;
     const supabase = getServiceClient();
 
     // Calculate tomorrow's date in IST

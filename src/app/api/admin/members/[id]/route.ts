@@ -7,9 +7,9 @@ async function getAdminClient() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Unauthorized", status: 401 };
 
-  const { getUserRolePermissions } = await import("@/lib/rbac");
+  const { getUserRolePermissions, hasPermission } = await import("@/lib/rbac");
   const userPerms = await getUserRolePermissions(user);
-  if (userPerms.role === "Member" || userPerms.role === "Guest") {
+  if (!hasPermission(userPerms.permissions, "members.edit")) {
     return { error: "Forbidden", status: 403 };
   }
 
@@ -152,15 +152,12 @@ export async function PATCH(
         const profUpdate: Record<string, any> = {};
         if (updateData.full_name) profUpdate.full_name = updateData.full_name;
         if (updateData.phone_number) profUpdate.phone_number = updateData.phone_number;
-        if (updateData.email && updateData.email !== existingMember.email) {
-          profUpdate.email = updateData.email;
-        }
 
         if (Object.keys(profUpdate).length > 0) {
           await serviceClient
             .from("profiles")
             .update(profUpdate)
-            .ilike("email", existingMember.email);
+            .eq("email", existingMember.email.trim().toLowerCase());
         }
       } catch (profErr) {
         console.warn("[ADMIN MEMBERS API] Profile sync warning:", profErr);

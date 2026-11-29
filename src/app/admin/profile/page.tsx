@@ -246,7 +246,7 @@ export default function MyProfilePage() {
             </div>
             <div>
               <label className={labelCls}>Email</label>
-              <input type="email" value={form.email || ""} onChange={(e) => updateField("email", e.target.value)} placeholder="john@example.com" className={inputCls} />
+              <input type="email" value={form.email || ""} disabled title="This is your login email. Ask an Owner or Manager to change it." className={`${inputCls} opacity-60 cursor-not-allowed`} />
             </div>
           </div>
 

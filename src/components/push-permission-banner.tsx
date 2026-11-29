@@ -5,17 +5,12 @@ import { useState } from "react";
 
 export default function PushPermissionBanner({
   role = "member",
-  userId,
   className = "",
 }: {
   role?: "admin" | "staff" | "member";
-  userId?: string | null;
   className?: string;
 }) {
-  const { isSupported, permission, isSubscribed, loading, subscribe } = usePushNotifications({
-    role,
-    userId,
-  });
+  const { isSupported, permission, isSubscribed, loading, subscribe } = usePushNotifications();
   const [dismissed, setDismissed] = useState(false);
 
   // If push is not supported or user has blocked notifications or is already subscribed

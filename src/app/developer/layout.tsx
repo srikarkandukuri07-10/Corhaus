@@ -20,20 +20,7 @@ export default function DeveloperLayout({ children }: { children: React.ReactNod
           return;
         }
 
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("role")
-          .eq("id", user.id)
-          .maybeSingle();
-
-        const { isDeveloperEmail } = await import("@/lib/constants");
-        const isDeveloper = profile?.role === "developer" || isDeveloperEmail(user.email);
-
-        if (!isDeveloper) {
-          router.push("/admin");
-          return;
-        }
-
+        // The proxy has already confirmed this is a developer account.
         setUserEmail(user.email || "kandukurisrikar10@gmail.com");
         setLoading(false);
       } catch (err) {

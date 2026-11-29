@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password";
 import { useLockBody } from "@/lib/useLockBody";
 
 interface ProfileData {
@@ -143,8 +144,8 @@ export default function ProfileModal({
   }
 
   async function handlePasswordChange() {
-    if (!newPassword || newPassword.length < 6) {
-      setError("Password must be at least 6 characters.");
+    if (!newPassword || newPassword.length < MIN_PASSWORD_LENGTH) {
+      setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
       return;
     }
     setSaving(true);
@@ -313,7 +314,7 @@ export default function ProfileModal({
                   <div className="relative">
                     <input
                       type={showPassword ? "text" : "password"}
-                      placeholder="New password (min 6 chars)"
+                      placeholder="New password (min 8 characters)"
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       autoComplete="new-password"
@@ -345,7 +346,7 @@ export default function ProfileModal({
                     </button>
                     <button
                       onClick={handlePasswordChange}
-                      disabled={saving || newPassword.length < 6}
+                      disabled={saving || newPassword.length < MIN_PASSWORD_LENGTH}
                       className="flex-1 px-3 py-2 rounded-xl bg-rail text-white font-medium hover:bg-rail/90 transition-colors disabled:opacity-50 text-sm"
                     >
                       {saving ? "Saving..." : "Save Password"}

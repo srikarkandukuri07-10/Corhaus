@@ -89,25 +89,21 @@ export async function POST(req: Request) {
       }
     }
 
-    // Find member's approved record
-    const email = user.email?.toLowerCase();
-    let memberId: string | null = null;
-    let memberName: string | null = null;
-    let memberBranch: string | null = null;
-    if (email) {
-      const { data: am } = await service.from("approved_members").select("id, full_name, membership_status, location_id").ilike("email", email).maybeSingle();
-      if (am) {
-        if (am.membership_status === "frozen" || am.membership_status === "cancelled") {
-          return NextResponse.json({ error: "Your membership is currently not active." }, { status: 403 });
-        }
-        memberId = am.id;
-        memberName = am.full_name;
-        memberBranch = (am as any).location_id || null;
-      }
+    // Only a member with portal access can check in, as themselves.
+    const { getUserAccess } = await import("@/lib/auth/server");
+    const access = await getUserAccess(user);
+    if (access.kind !== "member") {
+      return NextResponse.json({ error: "Your membership is currently not active." }, { status: 403 });
     }
+    if (access.member.membership_status === "frozen" || access.member.freeze_status === "frozen") {
+      return NextResponse.json({ error: "Your membership is currently frozen." }, { status: 403 });
+    }
+    const email = user.email?.toLowerCase();
+    const memberId = access.member.id;
+    const memberName = access.member.full_name;
+    const memberBranch = access.member.location_id;
     // Also consider auth uid as memberId for bookings that use profiles.id
-    const memberIds = [user.id];
-    if (memberId) memberIds.push(memberId);
+    const memberIds = [user.id, memberId];
     const now = Date.now();
 
     // PT sessions live in their own table (attendance.class_id is a UUID FK to

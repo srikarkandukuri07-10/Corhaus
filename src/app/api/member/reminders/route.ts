@@ -17,8 +17,7 @@ export async function POST(req: Request) {
     );
 
     const { verifyCanonicalMemberAuthorization } = await import("@/lib/auth-canonical");
-    const userPhone = user.user_metadata?.phone_number || (user as any).phone || null;
-    const authResult = await verifyCanonicalMemberAuthorization(user.email, userPhone);
+    const authResult = await verifyCanonicalMemberAuthorization(user);
 
     if (!authResult.authorized || !authResult.member) {
       return NextResponse.json({ error: "No active member found" }, { status: 403 });

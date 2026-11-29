@@ -25,6 +25,11 @@ async function getUser(req: Request) {
 export async function GET(req: Request) {
   const user = await getUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { getUserRolePermissions, hasPermission } = await import("@/lib/rbac");
+  const { permissions } = await getUserRolePermissions(user);
+  if (!hasPermission(permissions, "packages.view") && !hasPermission(permissions, "billing.view")) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   // Branch isolation: catalogue scoped to the caller's verified branch.
   const { getLocationAccess, resolveActiveLocation, locationDenied } = await import("@/lib/location");

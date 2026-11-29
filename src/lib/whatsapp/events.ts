@@ -5,6 +5,7 @@
 // Calls the server WhatsApp service non-blocking. Errors are swallowed and logged
 // so bookings and payments always succeed even if WhatsApp fails.
 
+import { emailPattern } from "@/lib/email-match";
 import { getServiceClient, sendTemplate } from "./service";
 import { normalizeIndianPhone } from "./phone";
 import { formatIstDate, formatIstTime } from "./templates";
@@ -87,7 +88,7 @@ export async function handleBookingConfirmed(bookingId: string): Promise<void> {
         const { data: amByEmail } = await supabase
           .from("approved_members")
           .select("id, full_name, phone_number, email")
-          .ilike("email", prof.email)
+          .ilike("email", emailPattern(prof.email))
           .maybeSingle();
         if (amByEmail?.phone_number) {
           member = {
@@ -202,7 +203,7 @@ export async function handlePtSessionConfirmed(ptSessionId: string): Promise<voi
           const { data: amByEmail } = await supabase
             .from("approved_members")
             .select("id, full_name, phone_number, email")
-            .ilike("email", prof.email)
+            .ilike("email", emailPattern(prof.email))
             .maybeSingle();
           if (amByEmail?.phone_number) {
             member = amByEmail;

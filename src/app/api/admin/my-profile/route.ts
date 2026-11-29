@@ -19,18 +19,13 @@ async function getAuthenticatedStaff() {
   const normalizedEmail = user.email.trim().toLowerCase();
   const serviceClient = getServiceClient();
 
-  // Primary: resolve via staff_roles.user_id (stable even if staff email was changed via My Profile)
+  const { getUserAccess } = await import("@/lib/auth/server");
+  const access = await getUserAccess(user, serviceClient);
+  if (access.kind !== "staff") return { error: "Staff access required", status: 403 as const };
   let staff: any = null;
-  try {
-    const { data: sr } = await serviceClient.from("staff_roles").select("staff_id").eq("user_id", user.id).maybeSingle();
-    if (sr?.staff_id) {
-      const { data: bySr } = await serviceClient.from("staff_members").select("*").eq("id", sr.staff_id).maybeSingle();
-      if (bySr) staff = bySr;
-    }
-  } catch {}
-  if (!staff) {
-    const { data: byEmail } = await serviceClient.from("staff_members").select("*").ilike("email", normalizedEmail).maybeSingle();
-    if (byEmail) staff = byEmail;
+  if (access.staff) {
+    const { data } = await serviceClient.from("staff_members").select("*").eq("id", access.staff.id).maybeSingle();
+    staff = data;
   }
 
   // Owner fallback: admin email without staff_members row
@@ -124,7 +119,6 @@ export async function PATCH(req: Request) {
     const fullName = (body.full_name || "").trim();
     const phoneNumber = (body.phone_number || "").trim();
     const designation = (body.designation || "").trim();
-    const email = (body.email || "").trim().toLowerCase();
     const location = (body.location || "Main Studio").trim();
 
     if (!fullName) return NextResponse.json({ error: "Full Name is required." }, { status: 400 });
@@ -133,9 +127,6 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: "Phone Number must be exactly 10 digits." }, { status: 400 });
     }
     if (!designation) return NextResponse.json({ error: "Designation is required." }, { status: 400 });
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return NextResponse.json({ error: "Invalid Email address format." }, { status: 400 });
-    }
     if (body.emergency_contact_number && (body.emergency_contact_number || "").trim() && !/^\d{10}$/.test((body.emergency_contact_number || "").trim())) {
       return NextResponse.json({ error: "Emergency Contact Number must be 10 digits." }, { status: 400 });
     }
@@ -160,18 +151,11 @@ export async function PATCH(req: Request) {
       }
     }
 
-    // Duplicate email check if email changed
-    if (email && !isOwnerFallback && email !== (auth.staff.email || "").toLowerCase()) {
-      const { data: dupEmail } = await serviceClient.from("staff_members").select("id").ilike("email", email).neq("id", auth.staff.id).maybeSingle();
-      if (dupEmail) {
-        return NextResponse.json({ error: "Email is already registered for another staff member." }, { status: 400 });
-      }
-    }
-
     const updatePayload: Record<string, any> = {
       full_name: fullName,
       phone_number: phoneNumber,
-      email: email || null,
+      // The email is their login, so only a manager can change it (Staff page).
+      email: auth.normalizedEmail,
       // role is NOT updated — keep existing
       designation: designation,
       location: location,

@@ -9,9 +9,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { getUserRolePermissions } = await import("@/lib/rbac");
+    const { getUserRolePermissions, hasPermission } = await import("@/lib/rbac");
     const userPerms = await getUserRolePermissions(user);
-    if (userPerms.role === "Member" || userPerms.role === "Guest") {
+    if (!hasPermission(userPerms.permissions, "pt.log")) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useMemo, useCallback } from "react";
 import Modal from "@/components/modal";
+import ResetCodeButton from "@/components/admin/reset-code-button";
 import { useActiveLocation } from "@/lib/useActiveLocation";
 import { createClient } from "@/lib/supabase/client";
 
@@ -1405,6 +1406,8 @@ export default function StaffPage() {
                   </div>
                 </div>
               </div>
+
+              <ResetCodeButton key={selectedStaffProfile.id} kind="staff" id={selectedStaffProfile.id} />
 
               {/* Profile Footer Actions */}
               <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-line">

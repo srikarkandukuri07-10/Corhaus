@@ -1,3 +1,4 @@
+import { emailPattern } from "@/lib/email-match";
 import { NextResponse } from "next/server";
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import { createClient } from "@supabase/supabase-js";
@@ -81,7 +82,7 @@ export async function GET(
         const { data: profileRows } = await client
           .from("profiles")
           .select("id, email")
-          .ilike("email", member.email.trim());
+          .ilike("email", emailPattern(member.email.trim()));
 
         (profileRows || []).forEach((p: any) => {
           if (p.id && !memberIds.includes(p.id)) memberIds.push(p.id);

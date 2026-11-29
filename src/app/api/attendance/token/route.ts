@@ -30,7 +30,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { bookingId, classId, memberId, isPtSession } = await req.json();
+    const { getUserAccess } = await import("@/lib/auth/server");
+    const access = await getUserAccess(user);
+    if (access.kind !== "member") {
+      return NextResponse.json({ error: "Member access required." }, { status: 403 });
+    }
+
+    const { bookingId, classId, isPtSession } = await req.json();
 
     if (!bookingId || !classId) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
@@ -65,12 +71,14 @@ export async function POST(req: Request) {
 
     if (isPtSession) {
       const token = crypto.randomUUID();
-      // Branch-tag from the PT session row when available.
-      let ptBranch: string | null = null;
-      try {
-        const { data: ptRow } = await supabaseService.from("pt_sessions").select("location_id").eq("id", bookingId).maybeSingle();
-        ptBranch = (ptRow as any)?.location_id || null;
-      } catch {}
+      const { data: ptRow } = await supabaseService
+        .from("pt_sessions")
+        .select("location_id")
+        .eq("id", bookingId)
+        .in("member_id", [access.member.id, user.id])
+        .maybeSingle();
+      if (!ptRow) return NextResponse.json({ error: "Unauthorized booking access" }, { status: 403 });
+      const ptBranch: string | null = ptRow.location_id || null;
       const { error } = await supabaseService.from("attendance").insert({
         booking_id: bookingId,
         class_id: classId,
@@ -85,22 +93,17 @@ export async function POST(req: Request) {
       return NextResponse.json({ token });
     }
 
-    // Retrieve approved member ID for the current logged-in user
-    const { data: amData } = await supabaseServer
-      .from("approved_members")
-      .select("id, location_id")
-      .eq("email", user.email || "")
-      .maybeSingle();
-    const approvedMemberId = amData?.id;
+    const approvedMemberId = access.member.id;
 
     // Branch isolation: members may only generate tokens for own-branch classes.
-    const memberBranch = (amData as any)?.location_id || null;
+    const memberBranch = access.member.location_id;
 
-    const { data: booking, error: bookingError } = await supabaseServer
+    const { data: booking, error: bookingError } = await supabaseService
       .from("bookings")
       .select("id")
       .eq("id", bookingId)
-      .or(`member_id.eq.${user.id},member_id.eq.${approvedMemberId || user.id}`)
+      .eq("class_id", classId)
+      .in("member_id", [user.id, approvedMemberId])
       .maybeSingle();
 
     if (bookingError || !booking) {

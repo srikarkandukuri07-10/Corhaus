@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import { createClient } from "@supabase/supabase-js";
-import { isAdminEmail } from "@/lib/constants";
 
 async function verifyAdmin() {
   const supabase = await createServerClient();
@@ -10,14 +9,9 @@ async function verifyAdmin() {
     return { error: "Unauthorized", status: 401 };
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  const isAdmin = profile?.role === "admin" || isAdminEmail(user.email);
-  if (!isAdmin) {
+  const { getUserRolePermissions, hasPermission } = await import("@/lib/rbac");
+  const { permissions } = await getUserRolePermissions(user);
+  if (!hasPermission(permissions, "attendance.scan")) {
     return { error: "Forbidden", status: 403 };
   }
 

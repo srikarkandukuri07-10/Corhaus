@@ -1,5 +1,6 @@
 "use client";
 
+import { emailPattern } from "@/lib/email-match";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useLockBody } from "@/lib/useLockBody";
 import Link from "next/link";
@@ -145,7 +146,7 @@ export default function MemberDashboard() {
     const { data: amData } = await supabase
       .from("approved_members")
       .select("id, membership_level, membership_status, freeze_status, created_at")
-      .ilike("email", cleanEmail)
+      .ilike("email", emailPattern(cleanEmail))
       .maybeSingle();
 
     const approvedMemberId = amData?.id;
@@ -424,7 +425,7 @@ export default function MemberDashboard() {
   useEffect(() => {
     async function fetchPolicy() {
       try {
-        const res = await fetch("/api/admin/settings/cancellation-policy");
+        const res = await fetch("/api/member/cancellation-policy");
         const data = await res.json();
         if (data?.policy) {
           const totalMin = data.policy.total_minutes || 360;

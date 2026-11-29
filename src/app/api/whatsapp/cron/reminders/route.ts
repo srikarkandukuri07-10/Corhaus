@@ -6,6 +6,7 @@
 // Protected by Authorization: Bearer CRON_SECRET.
 // Callable by Vercel Cron or any external cron runner (e.g. cron-job.org, GitHub Actions).
 
+import { emailPattern } from "@/lib/email-match";
 import { NextResponse } from "next/server";
 import { getServiceClient, sendTemplate } from "@/lib/whatsapp/service";
 import { parseClassTimeAsIst } from "@/lib/date-utils";
@@ -129,7 +130,7 @@ export async function GET(req: Request) {
           const { data: amByEmail } = await supabase
             .from("approved_members")
             .select("id, full_name, phone_number")
-            .ilike("email", prof.email)
+            .ilike("email", emailPattern(prof.email))
             .maybeSingle();
           if (amByEmail?.phone_number) member = amByEmail;
         }

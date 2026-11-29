@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { useLockBody } from "@/lib/useLockBody";
-import { InvoiceSettingsData, DEFAULT_INVOICE_SETTINGS } from "@/app/api/admin/settings/invoice/route";
+import { InvoiceSettingsData, DEFAULT_SETTINGS as DEFAULT_INVOICE_SETTINGS } from "@/lib/invoiceSettings";
 
 interface InvoiceItem {
   id?: string;

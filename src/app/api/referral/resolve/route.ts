@@ -24,18 +24,9 @@ export async function POST(request: Request) {
       );
     }
 
-    const { data: profile, error: profileError } = await serviceClient
-      .from("profiles")
-      .select("role")
-      .eq("id", user.id)
-      .single();
-
-    if (profileError || !profile || profile.role !== "admin") {
-      return NextResponse.json(
-        { error: "Forbidden. Admin access required." },
-        { status: 403 }
-      );
-    }
+    const { verifyApiPermission } = await import("@/lib/rbac");
+    const check = await verifyApiPermission("members.add");
+    if (!check.authorized) return check.response;
 
     const { requestId, action } = await request.json();
 
