@@ -8,8 +8,7 @@ export default async function Home() {
   const { data: { user } } = await supabase.auth.getUser();
 
   if (!user) {
-    // Public visitors (including leads who strip /trial) see the trial page, not the login
-    redirect("/trial");
+    redirect("/auth/login");
   }
 
   // Authenticated users go to their dashboard
