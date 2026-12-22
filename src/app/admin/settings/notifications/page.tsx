@@ -114,7 +114,6 @@ export default function NotificationSettingsPage() {
     loading: pushActionLoading,
     subscribe,
     unsubscribe,
-    sendTestNotification,
   } = usePushNotifications();
 
   const [loading, setLoading] = useState(true);
@@ -126,10 +125,6 @@ export default function NotificationSettingsPage() {
     vapidConfigured: boolean;
     cronSecretConfigured: boolean;
   } | null>(null);
-
-  // TEMPORARY TEST UI state
-  const [testSending, setTestSending] = useState(false);
-  const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
 
   useEffect(() => {
     if (!permLoading && role && role !== "Owner" && role !== "Manager") {
@@ -217,19 +212,6 @@ export default function NotificationSettingsPage() {
     }
   };
 
-  const handleTest = async () => {
-    setTestSending(true);
-    setTestResult(null);
-    const res = await sendTestNotification();
-    setTestResult({
-      ok: res.ok,
-      msg: res.ok
-        ? "Test push sent! Check your device notifications."
-        : res.error || "Could not send test notification.",
-    });
-    setTestSending(false);
-  };
-
   return (
     <div className="animate-fade-in flex flex-col md:flex-row gap-6 items-start">
       <SettingsSidebar />
@@ -273,8 +255,8 @@ export default function NotificationSettingsPage() {
           </div>
         )}
 
-        {/* This Device Subscription & Temporary Test Card */}
-        <div className="bg-surface rounded-2xl border border-line p-5 space-y-4">
+        {/* This Device Subscription */}
+        <div className="bg-surface rounded-2xl border border-line p-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-bold text-fg">This Device</h2>
@@ -314,31 +296,6 @@ export default function NotificationSettingsPage() {
               </div>
             )}
           </div>
-
-          {/* TEMPORARY TEST UI */}
-          {isSubscribed && (
-            <div className="pt-3 border-t border-line flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold text-fg">Test Push Delivery (Temporary)</p>
-                <p className="text-[11px] text-fg-4">
-                  Send a test notification to this device to verify end-to-end delivery.
-                </p>
-                {testResult && (
-                  <p className={`text-xs font-medium mt-1 ${testResult.ok ? "text-emerald-600" : "text-amber-600"}`}>
-                    {testResult.msg}
-                  </p>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={handleTest}
-                disabled={testSending}
-                className="px-3.5 py-2 rounded-xl bg-accent hover:bg-accent-dark text-white text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer shrink-0"
-              >
-                {testSending ? "Sending..." : "Send Test Notification"}
-              </button>
-            </div>
-          )}
         </div>
 
         {loading ? (

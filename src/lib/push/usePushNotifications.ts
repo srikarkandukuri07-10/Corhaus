@@ -121,33 +121,14 @@ export function usePushNotifications() {
 
       if (res.ok) {
         setIsSubscribed(true);
-        // Fire a test notification via server push (falls back to local SW notification if server VAPID is missing)
-        let serverPushed = false;
         try {
-          const testRes = await fetch("/api/push/test", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              title: "🎉 Notifications Enabled!",
-              body: "You will now receive real-time alerts from Corhaus Pilates.",
-            }),
+          await registration.showNotification("🎉 Notifications Enabled!", {
+            body: "You will now receive real-time alerts from Corhaus Pilates.",
+            icon: "/corhaus-logo.png",
+            badge: "/corhaus-badge.png",
+            data: { url: "/" },
           });
-          if (testRes.ok) {
-            const testData = await testRes.json();
-            serverPushed = (testData.sentCount || 0) > 0;
-          }
         } catch {}
-
-        if (!serverPushed) {
-          try {
-            await registration.showNotification("🎉 Notifications Enabled!", {
-              body: "You will now receive lock-screen alerts from Corhaus Pilates.",
-              icon: "/corhaus-logo.png",
-              badge: "/corhaus-badge.png",
-              data: { url: "/" },
-            });
-          } catch {}
-        }
 
         setLoading(false);
         return true;
@@ -159,38 +140,6 @@ export function usePushNotifications() {
     }
     return false;
   }, [isSupported, vapidPublicKey]);
-
-  const sendTestNotification = useCallback(async () => {
-    try {
-      const res = await fetch("/api/push/test", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: "🔔 Corhaus Test Notification",
-          body: "Your app notifications are active and working on this device.",
-        }),
-      });
-      const data = await res.json().catch(() => null);
-      if (res.ok && data?.sentCount > 0) {
-        return { ok: true, mode: "server" as const };
-      }
-
-      if (typeof window !== "undefined" && "serviceWorker" in navigator) {
-        const registration = await navigator.serviceWorker.ready;
-        await registration.showNotification("🔔 Corhaus Test Notification (Local Preview)", {
-          body: data?.error || "Browser notification works. Check server VAPID keys for background push.",
-          icon: "/corhaus-logo.png",
-          badge: "/corhaus-badge.png",
-          data: { url: "/" },
-        });
-        return { ok: false, error: data?.error || "Server push keys missing", mode: "local" as const };
-      }
-
-      return { ok: false, error: data?.error || "Failed to send test notification" };
-    } catch (err: any) {
-      return { ok: false, error: err.message || "Network error" };
-    }
-  }, []);
 
   const unsubscribe = useCallback(async () => {
     if (!isSupported) return false;
@@ -224,6 +173,5 @@ export function usePushNotifications() {
     loading,
     subscribe,
     unsubscribe,
-    sendTestNotification,
   };
 }
