@@ -116,12 +116,15 @@ export async function POST(req: Request) {
     // 3. Send Push Notification to all subscribed devices
     if (notify_members) {
       const dateText = start_date === end_date ? start_date : `${start_date} to ${end_date}`;
-      broadcastPush({
-        title: `📢 Studio Holiday: ${title}`,
-        body: `Corhaus Studio will be closed on ${dateText}. ${message || "Scheduled classes during this period are paused."}`,
-        url: "/member",
-        tag: `holiday-${holiday.id}`,
-      }).catch((e) => console.warn("[HOLIDAY PUSH ERROR]:", e));
+      broadcastPush(
+        {
+          title: `📢 Studio Holiday: ${title}`,
+          body: `Corhaus Studio will be closed on ${dateText}. ${message || "Scheduled classes during this period are paused."}`,
+          url: "/member",
+          tag: `holiday-${holiday.id}`,
+        },
+        "member_studio_holiday"
+      ).catch((e) => console.warn("[HOLIDAY PUSH ERROR]:", e));
     }
 
     return NextResponse.json({

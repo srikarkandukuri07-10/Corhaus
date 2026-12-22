@@ -235,6 +235,35 @@ async function handleInboundMessage(supabase: any, msg: any) {
       });
   }
 
+  // Notify Admins / Owners immediately via Web Push (if enabled in settings)
+  try {
+    let senderName = member?.full_name || null;
+    if (!senderName) {
+      const last10 = digits.slice(-10);
+      if (last10.length === 10) {
+        const [{ data: trialMatch }, { data: leadMatch }] = await Promise.all([
+          supabase.from("trial_members").select("full_name").ilike("phone_number", `%${last10}`).limit(1).maybeSingle(),
+          supabase.from("leads").select("full_name").ilike("phone_number", `%${last10}`).limit(1).maybeSingle(),
+        ]);
+        senderName = trialMatch?.full_name || leadMatch?.full_name || null;
+      }
+    }
+    const displaySender = senderName ? `${senderName} (+${digits})` : `+${digits}`;
+    const preview = body.replace(/\s+/g, " ").trim().slice(0, 140) || "Sent a message";
+    const { sendPushToAdmins } = await import("@/lib/push/service");
+    await sendPushToAdmins(
+      {
+        title: `💬 New Inbox Message`,
+        body: `${displaySender}: ${preview}`,
+        url: `/admin/inbox?phone=${encodeURIComponent(digits)}`,
+        tag: `inbox-${digits}`,
+      },
+      "admin_inbox_message"
+    );
+  } catch (pushErr) {
+    console.error("[whatsapp:webhook] Admin push notification error:", pushErr);
+  }
+
   // Optional auto-reply (Section 9):
   // If WHATSAPP_AUTO_REPLY_TEXT is set, send when member messages and no staff reply in 12h
   const autoReplyText = process.env.WHATSAPP_AUTO_REPLY_TEXT?.trim();

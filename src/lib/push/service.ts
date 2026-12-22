@@ -1,5 +1,8 @@
 import webpush from "web-push";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { isAdminEmail } from "@/lib/constants";
+import { isNotificationEnabled } from "./settings";
+import type { NotificationToggleKey } from "./types";
 
 export interface PushSubscriptionData {
   endpoint: string;
@@ -17,16 +20,27 @@ export interface NotificationPayload {
   data?: Record<string, any>;
 }
 
-function getServiceClient() {
+const ADMIN_STAFF_ROLES = new Set(["owner", "manager"]);
+
+function getServiceClient(): SupabaseClient {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
-  return createClient(url, key);
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY!;
+  return createClient(url, key, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
 }
 
-function ensureVapidConfig() {
-  const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-  const privateKey = process.env.VAPID_PRIVATE_KEY;
-  const subject = process.env.VAPID_SUBJECT || "mailto:admin@corhaus.com";
+export function hasVapidKeys(): boolean {
+  return Boolean(
+    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() &&
+      process.env.VAPID_PRIVATE_KEY?.trim()
+  );
+}
+
+function ensureVapidConfig(): boolean {
+  const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim();
+  const privateKey = process.env.VAPID_PRIVATE_KEY?.trim();
+  const subject = process.env.VAPID_SUBJECT?.trim() || "mailto:admin@corhaus.com";
 
   if (!publicKey || !privateKey) {
     console.error("[PUSH] VAPID keys are not set, so notifications are off.");
@@ -78,7 +92,6 @@ export async function sendPushNotification(
     });
     return true;
   } catch (err: any) {
-    // 404 Not Found or 410 Gone means user unsubscribed or token expired
     if (err.statusCode === 404 || err.statusCode === 410) {
       console.log(`[PUSH] Cleaning expired subscription: ${sub.endpoint.slice(0, 30)}...`);
       try {
@@ -94,45 +107,184 @@ export async function sendPushNotification(
   }
 }
 
-/**
- * Sends a notification to all devices registered to a specific user (member or staff ID).
- */
-export async function sendPushToUser(
-  userId: string,
+async function dispatchToSubscriptions(
+  subs: PushSubscriptionData[],
   payload: NotificationPayload
 ): Promise<number> {
-  if (!userId) return 0;
-  const supabase = getServiceClient();
-  const { data: subs } = await supabase
-    .from("push_subscriptions")
-    .select("endpoint, p256dh, auth")
-    .eq("user_id", userId);
-
   if (!subs || subs.length === 0) return 0;
+
+  const unique = new Map<string, PushSubscriptionData>();
+  for (const s of subs) {
+    if (s.endpoint && !unique.has(s.endpoint)) {
+      unique.set(s.endpoint, s);
+    }
+  }
 
   let successCount = 0;
   await Promise.all(
-    subs.map(async (s) => {
+    Array.from(unique.values()).map(async (s) => {
       const ok = await sendPushNotification(s, payload);
       if (ok) successCount++;
     })
   );
-
   return successCount;
 }
 
 /**
- * Sends a notification to all users with a specific role ('admin', 'staff', 'member').
+ * Resolves any member/customer/auth UUIDs into all candidate auth user IDs
+ * so sendPushToUser works regardless of whether the caller passes auth.users.id,
+ * approved_members.id, or customers.id.
  */
-export async function sendPushToRole(
-  role: "admin" | "staff" | "member",
-  payload: NotificationPayload
+async function resolveUserIds(supabase: SupabaseClient, id: string): Promise<string[]> {
+  const ids = new Set<string>([id]);
+  const emails = new Set<string>();
+
+  try {
+    const [{ data: am }, { data: cust }] = await Promise.all([
+      supabase.from("approved_members").select("email").eq("id", id).maybeSingle(),
+      supabase.from("customers").select("email").eq("id", id).maybeSingle(),
+    ]);
+
+    if (am?.email) emails.add(am.email.trim().toLowerCase());
+    if (cust?.email) emails.add(cust.email.trim().toLowerCase());
+
+    if (emails.size > 0) {
+      const emailList = Array.from(emails);
+      const [{ data: claims }, { data: profiles }] = await Promise.all([
+        supabase.from("login_claims").select("user_id").in("email", emailList),
+        supabase.from("profiles").select("id").in("email", emailList),
+      ]);
+      for (const c of claims || []) {
+        if (c.user_id) ids.add(c.user_id);
+      }
+      for (const p of profiles || []) {
+        if (p.id) ids.add(p.id);
+      }
+    }
+  } catch (err) {
+    console.warn("[PUSH] User ID resolution warning:", err);
+  }
+
+  return Array.from(ids);
+}
+
+/**
+ * Sends a notification to all devices registered to a specific user (member, staff, or developer).
+ */
+export async function sendPushToUser(
+  userId: string,
+  payload: NotificationPayload,
+  settingKey?: NotificationToggleKey
+): Promise<number> {
+  if (!userId) return 0;
+  const supabase = getServiceClient();
+
+  if (settingKey && !(await isNotificationEnabled(settingKey, supabase))) {
+    return 0;
+  }
+
+  const candidateIds = await resolveUserIds(supabase, userId);
+  const { data: subs } = await supabase
+    .from("push_subscriptions")
+    .select("endpoint, p256dh, auth")
+    .in("user_id", candidateIds);
+
+  return dispatchToSubscriptions(subs || [], payload);
+}
+
+/**
+ * Sends a notification ONLY to active Owners and Managers (Admins).
+ * Trainers, Receptionists, and other non-admin staff are excluded.
+ */
+export async function sendPushToAdmins(
+  payload: NotificationPayload,
+  settingKey?: NotificationToggleKey
 ): Promise<number> {
   const supabase = getServiceClient();
-  const query = supabase.from("push_subscriptions").select("endpoint, p256dh, auth");
 
+  if (settingKey && !(await isNotificationEnabled(settingKey, supabase))) {
+    return 0;
+  }
+
+  const { data: subs, error } = await supabase
+    .from("push_subscriptions")
+    .select("endpoint, p256dh, auth, user_id, role, staff_role")
+    .in("role", ["admin", "staff", "owner", "manager"]);
+
+  if (error || !subs || subs.length === 0) return 0;
+
+  const legacyUserIds = Array.from(
+    new Set(
+      subs
+        .filter((s: any) => !s.staff_role && s.user_id)
+        .map((s: any) => s.user_id as string)
+    )
+  );
+
+  const legacyAdminUserIds = new Set<string>();
+  if (legacyUserIds.length > 0) {
+    const { data: claims } = await supabase
+      .from("login_claims")
+      .select("user_id, email")
+      .in("user_id", legacyUserIds);
+
+    if (claims && claims.length > 0) {
+      const emails = claims.map((c: any) => c.email).filter(Boolean);
+      const { data: staffRows } = await supabase
+        .from("staff_members")
+        .select("email, role, employment_status")
+        .in("email", emails);
+
+      const emailRoleMap = new Map<string, string>();
+      for (const st of staffRows || []) {
+        if (st.email && st.employment_status !== "Inactive") {
+          emailRoleMap.set(st.email.trim().toLowerCase(), (st.role || "").trim().toLowerCase());
+        }
+      }
+
+      for (const c of claims) {
+        const em = (c.email || "").trim().toLowerCase();
+        const stRole = emailRoleMap.get(em) || "";
+        if (isAdminEmail(em) || ADMIN_STAFF_ROLES.has(stRole)) {
+          legacyAdminUserIds.add(c.user_id);
+        }
+      }
+    }
+  }
+
+  const eligibleSubs = subs.filter((s: any) => {
+    if (s.staff_role) {
+      return ADMIN_STAFF_ROLES.has(String(s.staff_role).trim().toLowerCase());
+    }
+    if (s.role === "owner" || s.role === "manager" || s.role === "admin") {
+      return s.user_id ? legacyAdminUserIds.has(s.user_id) : true;
+    }
+    return s.user_id ? legacyAdminUserIds.has(s.user_id) : false;
+  });
+
+  return dispatchToSubscriptions(eligibleSubs, payload);
+}
+
+/**
+ * Sends a notification to all users with a specific role ('admin', 'staff', 'member', 'developer').
+ * Note: 'admin' is strictly scoped to Owners and Managers.
+ */
+export async function sendPushToRole(
+  role: "admin" | "staff" | "member" | "developer",
+  payload: NotificationPayload,
+  settingKey?: NotificationToggleKey
+): Promise<number> {
   if (role === "admin") {
-    // Admins and staff both receive admin alerts
+    return sendPushToAdmins(payload, settingKey);
+  }
+
+  const supabase = getServiceClient();
+  if (settingKey && !(await isNotificationEnabled(settingKey, supabase))) {
+    return 0;
+  }
+
+  const query = supabase.from("push_subscriptions").select("endpoint, p256dh, auth");
+  if (role === "staff") {
     query.in("role", ["admin", "staff", "owner", "manager"]);
   } else {
     query.eq("role", role);
@@ -141,35 +293,26 @@ export async function sendPushToRole(
   const { data: subs, error } = await query;
   if (error || !subs || subs.length === 0) return 0;
 
-  let successCount = 0;
-  await Promise.all(
-    subs.map(async (s) => {
-      const ok = await sendPushNotification(s, payload);
-      if (ok) successCount++;
-    })
-  );
-
-  return successCount;
+  return dispatchToSubscriptions(subs, payload);
 }
 
 /**
  * Broadcasts a push notification to ALL registered devices (e.g. for Studio Holidays).
  */
-export async function broadcastPush(payload: NotificationPayload): Promise<number> {
+export async function broadcastPush(
+  payload: NotificationPayload,
+  settingKey?: NotificationToggleKey
+): Promise<number> {
   const supabase = getServiceClient();
+  if (settingKey && !(await isNotificationEnabled(settingKey, supabase))) {
+    return 0;
+  }
+
   const { data: subs, error } = await supabase
     .from("push_subscriptions")
     .select("endpoint, p256dh, auth");
 
   if (error || !subs || subs.length === 0) return 0;
 
-  let successCount = 0;
-  await Promise.all(
-    subs.map(async (s) => {
-      const ok = await sendPushNotification(s, payload);
-      if (ok) successCount++;
-    })
-  );
-
-  return successCount;
+  return dispatchToSubscriptions(subs, payload);
 }

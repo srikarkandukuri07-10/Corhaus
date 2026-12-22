@@ -209,6 +209,32 @@ export default function NotificationsButton({ role }: NotificationsButtonProps) 
                     </div>
                   );
                 }
+                if (notif.type === "member_expiry") {
+                  return (
+                    <div
+                      key={notif.id}
+                      className="px-4 py-3 border-b border-line hover:bg-surface-2/30 transition-colors last:border-0 cursor-pointer"
+                      onClick={() => {
+                        router.push("/admin/members");
+                        setIsOpen(false);
+                      }}
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-500/10 border border-amber-500/25">
+                          <svg className="w-3.5 h-3.5 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                          </svg>
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-sm text-fg">{notif.message}</p>
+                          {notif.time && (
+                            <span className="text-xs text-fg-4 mt-1 block">{notif.time}</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
                 return (
                   <div key={notif.id} className="px-4 py-3 border-b border-line hover:bg-surface-2/30 transition-colors last:border-0">
                     <p className="text-sm text-fg">{notif.message}</p>

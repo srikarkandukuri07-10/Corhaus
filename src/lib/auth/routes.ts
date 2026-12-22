@@ -7,6 +7,7 @@ const PUBLIC_API = [
   "/api/webhooks/razorpay", // checks Razorpay's signature
   "/api/whatsapp/webhook", // checks Meta's signature
   "/api/whatsapp/cron", // checks CRON_SECRET
+  "/api/cron", // checks CRON_SECRET
   "/api/referral/request",
   "/api/referral/validate",
   "/api/holidays/active",

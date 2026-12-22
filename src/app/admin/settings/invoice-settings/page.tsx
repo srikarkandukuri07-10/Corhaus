@@ -88,6 +88,7 @@ export function SettingsSidebar() {
     {
       title: "OPERATIONS",
       items: [
+        { label: "Notifications", href: "/admin/settings/notifications", active: pathname.includes("notifications") },
         { label: "Cancellation Policy", href: "/admin/settings/cancellation-policy", active: pathname.includes("cancellation-policy") },
         { label: "Freeze Policies", href: "/admin/settings/freeze-policies", active: pathname.includes("freeze-policies") },
         { label: "Class Attendance", href: "/admin/classes" },

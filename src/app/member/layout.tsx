@@ -330,7 +330,6 @@ export default function MemberLayout({
         </div>
         <ProfileModal open={profileOpen} onClose={() => setProfileOpen(false)} />
       </header>
-      <PushPermissionBanner role="member" />
 
       {needsPassword && showPasswordBanner && (
         <div className="bg-rail text-white px-4 pr-10 py-3 flex items-center justify-between animate-fade-in relative z-40">
@@ -349,6 +348,7 @@ export default function MemberLayout({
       )}
 
       <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 pb-24 sm:pb-8 min-w-0">
+        <PushPermissionBanner role="member" />
         {children}
       </main>
       <PwaInstallPrompt />

@@ -230,18 +230,26 @@ export async function POST(req: Request) {
       const pushMsg = "Staff scheduled you for " + classLabel + (classDate ? " on " + classDate : "") + classTime + "." + planText;
 
       await Promise.allSettled([
-        sendPushToUser(authMemberId, {
-          title: "Session Booked by Studio 📅",
-          body: pushMsg,
-          url: "/member/bookings",
-          tag: "assigned-" + (confirmedBookingId || classId),
-        }),
-        sendPushToUser(approvedMemberId, {
-          title: "Session Booked by Studio 📅",
-          body: pushMsg,
-          url: "/member/bookings",
-          tag: "assigned-" + (confirmedBookingId || classId),
-        }),
+        sendPushToUser(
+          authMemberId,
+          {
+            title: "Session Booked by Studio 📅",
+            body: pushMsg,
+            url: "/member/bookings",
+            tag: "assigned-" + (confirmedBookingId || classId),
+          },
+          "member_booking_confirmed"
+        ),
+        sendPushToUser(
+          approvedMemberId,
+          {
+            title: "Session Booked by Studio 📅",
+            body: pushMsg,
+            url: "/member/bookings",
+            tag: "assigned-" + (confirmedBookingId || classId),
+          },
+          "member_booking_confirmed"
+        ),
       ]);
     } catch (pushErr) {
       console.error("[ASSIGN] push notification error:", pushErr);

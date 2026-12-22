@@ -235,18 +235,26 @@ export async function POST(req: Request) {
 
       // Notify both user.id (auth UUID) and amData.id (approved member UUID)
       await Promise.allSettled([
-        sendPushToUser(user.id, {
-          title: statusTitle,
-          body: pushBody,
-          url: "/member/bookings",
-          tag: "booking-" + newBooking.id,
-        }),
-        sendPushToUser(amData.id, {
-          title: statusTitle,
-          body: pushBody,
-          url: "/member/bookings",
-          tag: "booking-" + newBooking.id,
-        }),
+        sendPushToUser(
+          user.id,
+          {
+            title: statusTitle,
+            body: pushBody,
+            url: "/member/bookings",
+            tag: "booking-" + newBooking.id,
+          },
+          "member_booking_confirmed"
+        ),
+        sendPushToUser(
+          amData.id,
+          {
+            title: statusTitle,
+            body: pushBody,
+            url: "/member/bookings",
+            tag: "booking-" + newBooking.id,
+          },
+          "member_booking_confirmed"
+        ),
       ]);
     } catch (pushErr) {
       console.error("[book] push notification error:", pushErr);

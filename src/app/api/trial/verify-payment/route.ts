@@ -267,12 +267,16 @@ export async function POST(req: Request) {
     try {
       const { sendPushToRole } = await import("@/lib/push/service");
       const amt = payment.amount ? Number(payment.amount) / 100 : 0;
-      await sendPushToRole("admin", {
-        title: "💰 Trial Payment Received!",
-        body: "₹" + amt + " received from " + full_name.trim() + " for " + (cls?.title || "Trial") + ".",
-        url: "/admin/billing/invoices",
-        tag: "payment-trial-" + trialRes.data.id,
-      });
+      await sendPushToRole(
+        "admin",
+        {
+          title: "💰 Trial Payment Received!",
+          body: "₹" + amt + " received from " + full_name.trim() + " for " + (cls?.title || "Trial") + ".",
+          url: "/admin/billing/invoices",
+          tag: "payment-trial-" + trialRes.data.id,
+        },
+        "admin_payment_received"
+      );
     } catch (pushErr) {
       console.error("[trial:verify-payment] push error:", pushErr);
     }

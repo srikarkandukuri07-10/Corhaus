@@ -124,20 +124,28 @@ export async function POST(req: Request) {
             const cName = invData?.customer_name || "Member";
             const iNum = invData?.invoice_number || invoiceId;
 
-            await sendPushToRole("admin", {
-              title: "💰 Online Payment Received!",
-              body: "₹" + amountRupees + " paid online by " + cName + " for invoice #" + iNum + ".",
-              url: "/admin/billing/invoices",
-              tag: "pay-settled-" + invoiceId,
-            });
+            await sendPushToRole(
+              "admin",
+              {
+                title: "💰 Online Payment Received!",
+                body: "₹" + amountRupees + " paid online by " + cName + " for invoice #" + iNum + ".",
+                url: "/admin/billing/invoices",
+                tag: "pay-settled-" + invoiceId,
+              },
+              "admin_payment_received"
+            );
 
             if (invData?.customer_id) {
-              await sendPushToUser(invData.customer_id, {
-                title: "Payment Received! 💳",
-                body: "Your payment of ₹" + amountRupees + " for invoice #" + iNum + " was received. Thank you!",
-                url: "/member/bookings",
-                tag: "pay-conf-" + invoiceId,
-              });
+              await sendPushToUser(
+                invData.customer_id,
+                {
+                  title: "Payment Received! 💳",
+                  body: "Your payment of ₹" + amountRupees + " for invoice #" + iNum + " was received. Thank you!",
+                  url: "/member/bookings",
+                  tag: "pay-conf-" + invoiceId,
+                },
+                "member_payment_confirmed"
+              );
             }
           } catch (pushErr) {
             console.error("[razorpay webhook] push alert error:", pushErr);

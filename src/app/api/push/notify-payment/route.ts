@@ -14,22 +14,30 @@ export async function POST(req: Request) {
     const invText = invoiceNumber ? ` (Inv #${invoiceNumber})` : "";
     const nameText = memberName || "Member";
 
-    // 1. Notify Admin and Managers
-    sendPushToRole("admin", {
-      title: "💰 Payment Received",
-      body: `${nameText} paid ₹${amtFormatted} via ${paymentMethod}${invText}.`,
-      url: "/admin/billing/invoices",
-      tag: `pay-${invoiceNumber || Date.now()}`,
-    }).catch((e) => console.warn("[PUSH NOTIFY ADMIN PAYMENT ERROR]:", e));
+    // 1. Notify Admin and Owners
+    sendPushToRole(
+      "admin",
+      {
+        title: "💰 Payment Received",
+        body: `${nameText} paid ₹${amtFormatted} via ${paymentMethod}${invText}.`,
+        url: "/admin/billing/invoices",
+        tag: `pay-${invoiceNumber || Date.now()}`,
+      },
+      "admin_payment_received"
+    ).catch((e) => console.warn("[PUSH NOTIFY ADMIN PAYMENT ERROR]:", e));
 
     // 2. Notify the Member if memberId is present
     if (memberId) {
-      sendPushToUser(memberId, {
-        title: "💳 Payment Confirmed",
-        body: `Thank you! We received your payment of ₹${amtFormatted}${invText}.`,
-        url: "/member",
-        tag: `member-pay-${invoiceNumber || Date.now()}`,
-      }).catch((e) => console.warn("[PUSH NOTIFY MEMBER PAYMENT ERROR]:", e));
+      sendPushToUser(
+        memberId,
+        {
+          title: "💳 Payment Confirmed",
+          body: `Thank you! We received your payment of ₹${amtFormatted}${invText}.`,
+          url: "/member",
+          tag: `member-pay-${invoiceNumber || Date.now()}`,
+        },
+        "member_payment_confirmed"
+      ).catch((e) => console.warn("[PUSH NOTIFY MEMBER PAYMENT ERROR]:", e));
     }
 
     return NextResponse.json({ success: true });

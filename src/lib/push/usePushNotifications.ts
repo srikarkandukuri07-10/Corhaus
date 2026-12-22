@@ -18,22 +18,80 @@ export function usePushNotifications() {
   const [permission, setPermission] = useState<NotificationPermission>("default");
   const [isSubscribed, setIsSubscribed] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [vapidPublicKey, setVapidPublicKey] = useState<string>(
+    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() || ""
+  );
+  const [serverConfigured, setServerConfigured] = useState(true);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    if (process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY && "serviceWorker" in navigator && "PushManager" in window) {
-      setIsSupported(true);
+    let cancelled = false;
+
+    async function init() {
+      if (
+        typeof window === "undefined" ||
+        !("serviceWorker" in navigator) ||
+        !("PushManager" in window)
+      ) {
+        setReady(true);
+        return;
+      }
+
       setPermission(Notification.permission);
 
-      navigator.serviceWorker.ready.then((registration) => {
-        registration.pushManager.getSubscription().then((subscription) => {
+      let resolvedKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() || "";
+      try {
+        const res = await fetch("/api/push/subscribe", { cache: "no-store" });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.publicKey && !resolvedKey) {
+            resolvedKey = String(data.publicKey).trim();
+          }
+          if (typeof data.serverConfigured === "boolean") {
+            setServerConfigured(data.serverConfigured);
+          }
+        }
+      } catch {
+        // Fallback to build-time env var if available
+      }
+
+      if (cancelled) return;
+
+      if (resolvedKey) {
+        setVapidPublicKey(resolvedKey);
+        setIsSupported(true);
+      } else {
+        setIsSupported(false);
+      }
+
+      try {
+        const registration = await navigator.serviceWorker.ready;
+        const subscription = await registration.pushManager.getSubscription();
+        if (!cancelled) {
           setIsSubscribed(Boolean(subscription));
-        });
-      });
+          if (subscription && resolvedKey) {
+            fetch("/api/push/subscribe", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ subscription: subscription.toJSON() }),
+            }).catch(() => {});
+          }
+        }
+      } catch {
+        // Ignore service worker check failure
+      } finally {
+        if (!cancelled) setReady(true);
+      }
     }
+
+    init();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const subscribe = useCallback(async () => {
-    if (!isSupported) return false;
+    if (!isSupported || !vapidPublicKey) return false;
     setLoading(true);
 
     try {
@@ -45,29 +103,14 @@ export function usePushNotifications() {
       }
 
       const registration = await navigator.serviceWorker.ready;
-      const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!;
-
       let sub = await registration.pushManager.getSubscription();
       if (!sub) {
         sub = await registration.pushManager.subscribe({
           userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(vapidKey),
+          applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
         });
       }
 
-      // Show instant device notification right away
-      try {
-        await registration.showNotification("🎉 Notifications Enabled!", {
-          body: "You will now receive lock-screen alerts from Corhaus Pilates.",
-          icon: "/corhaus-logo.png",
-          badge: "/corhaus-badge.png",
-          data: { url: "/" },
-        });
-      } catch (notifErr) {
-        console.warn("Immediate notification error:", notifErr);
-      }
-
-      // Send subscription to server
       const res = await fetch("/api/push/subscribe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -78,6 +121,34 @@ export function usePushNotifications() {
 
       if (res.ok) {
         setIsSubscribed(true);
+        // Fire a test notification via server push (falls back to local SW notification if server VAPID is missing)
+        let serverPushed = false;
+        try {
+          const testRes = await fetch("/api/push/test", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              title: "🎉 Notifications Enabled!",
+              body: "You will now receive real-time alerts from Corhaus Pilates.",
+            }),
+          });
+          if (testRes.ok) {
+            const testData = await testRes.json();
+            serverPushed = (testData.sentCount || 0) > 0;
+          }
+        } catch {}
+
+        if (!serverPushed) {
+          try {
+            await registration.showNotification("🎉 Notifications Enabled!", {
+              body: "You will now receive lock-screen alerts from Corhaus Pilates.",
+              icon: "/corhaus-logo.png",
+              badge: "/corhaus-badge.png",
+              data: { url: "/" },
+            });
+          } catch {}
+        }
+
         setLoading(false);
         return true;
       }
@@ -87,7 +158,39 @@ export function usePushNotifications() {
       setLoading(false);
     }
     return false;
-  }, [isSupported]);
+  }, [isSupported, vapidPublicKey]);
+
+  const sendTestNotification = useCallback(async () => {
+    try {
+      const res = await fetch("/api/push/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "🔔 Corhaus Test Notification",
+          body: "Your app notifications are active and working on this device.",
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.sentCount > 0) {
+        return { ok: true, mode: "server" as const };
+      }
+
+      if (typeof window !== "undefined" && "serviceWorker" in navigator) {
+        const registration = await navigator.serviceWorker.ready;
+        await registration.showNotification("🔔 Corhaus Test Notification (Local Preview)", {
+          body: data?.error || "Browser notification works. Check server VAPID keys for background push.",
+          icon: "/corhaus-logo.png",
+          badge: "/corhaus-badge.png",
+          data: { url: "/" },
+        });
+        return { ok: false, error: data?.error || "Server push keys missing", mode: "local" as const };
+      }
+
+      return { ok: false, error: data?.error || "Failed to send test notification" };
+    } catch (err: any) {
+      return { ok: false, error: err.message || "Network error" };
+    }
+  }, []);
 
   const unsubscribe = useCallback(async () => {
     if (!isSupported) return false;
@@ -113,11 +216,14 @@ export function usePushNotifications() {
   }, [isSupported]);
 
   return {
+    ready,
     isSupported,
+    serverConfigured,
     permission,
     isSubscribed,
     loading,
     subscribe,
     unsubscribe,
+    sendTestNotification,
   };
 }

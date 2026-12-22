@@ -84,18 +84,33 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Failed to submit enquiry. Please try again." }, { status: 400 });
     }
 
-    // Notify admins about enquiries from social sources (Instagram/Facebook/WhatsApp)
-    if (finalSource !== "Website") {
-      try {
-        await serviceClient.from("admin_notifications").insert({
-          type: "new_lead",
-          email: emailTrimmed,
-          message: `New ${finalSource} enquiry from ${full_name.trim()} (${cleanPhone})`,
-          is_read: false,
-        });
-      } catch {
-        // Notification failure must not block the enquiry
-      }
+    // Notify admins in-app + via Web Push for every new lead submission
+    try {
+      await serviceClient.from("admin_notifications").insert({
+        type: "new_lead",
+        email: emailTrimmed,
+        message: `New ${finalSource} enquiry from ${full_name.trim()} (${cleanPhone})`,
+        is_read: false,
+        ...(leadBranchId ? { location_id: leadBranchId } : {}),
+      });
+    } catch {
+      // Notification failure must not block the enquiry
+    }
+
+    try {
+      const { sendPushToAdmins } = await import("@/lib/push/service");
+      const notePreview = messageText ? ` — "${messageText.slice(0, 80)}"` : "";
+      await sendPushToAdmins(
+        {
+          title: `🧲 New Lead (${finalSource})`,
+          body: `${full_name.trim()} (${cleanPhone})${notePreview}`,
+          url: "/admin/leads",
+          tag: `lead-${result.data.id}`,
+        },
+        "admin_new_lead"
+      );
+    } catch (pushErr) {
+      console.error("[trial:lead] Admin push notification error:", pushErr);
     }
 
     return NextResponse.json({ success: true, data: result.data });

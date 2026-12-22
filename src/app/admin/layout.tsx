@@ -850,10 +850,11 @@ export default function AdminLayout({
           </div>
         </header>
 
-        {/* Push Notification Banner */}
-        <PushPermissionBanner role="admin" />
         {/* Page Content Body */}
-        <div className="p-3 sm:p-5 lg:p-8 flex-1 max-w-[1440px] w-full mx-auto min-w-0 max-w-full overflow-x-hidden">{children}</div>
+        <div className="p-3 sm:p-5 lg:p-8 flex-1 max-w-[1440px] w-full mx-auto min-w-0 max-w-full overflow-x-hidden">
+          <PushPermissionBanner role={role === "Owner" || role === "Manager" ? "admin" : "staff"} />
+          {children}
+        </div>
       </main>
     </div>
   );

@@ -50,12 +50,16 @@ export async function POST(req: Request) {
             const dateStr = s.session_date || "upcoming date";
             const timeStr = s.session_time ? ` at ${s.session_time}` : "";
             const trainerStr = s.trainer_name ? ` with ${s.trainer_name}` : "";
-            await sendPushToUser(s.member_id, {
-              title: "PT Session Booked! 🧘",
-              body: `Your Personal Training session${trainerStr} is scheduled on ${dateStr}${timeStr}.`,
-              url: "/member/bookings",
-              tag: `pt-${s.id}`,
-            });
+            await sendPushToUser(
+              s.member_id,
+              {
+                title: "PT Session Booked! 🧘",
+                body: `Your Personal Training session${trainerStr} is scheduled on ${dateStr}${timeStr}.`,
+                url: "/member/bookings",
+                tag: `pt-${s.id}`,
+              },
+              "member_booking_confirmed"
+            );
           }
         }
       }

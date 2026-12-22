@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import ThemeToggle from "@/components/theme-toggle";
+import PushPermissionBanner from "@/components/push-permission-banner";
 
 export default function DeveloperLayout({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
@@ -83,6 +84,7 @@ export default function DeveloperLayout({ children }: { children: React.ReactNod
 
       {/* Main Developer Body */}
       <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto flex flex-col min-h-0">
+        <PushPermissionBanner role="developer" />
         {children}
       </main>
     </div>

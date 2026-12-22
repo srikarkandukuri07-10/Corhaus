@@ -55,18 +55,26 @@ export async function POST(req: Request) {
 
     // Dispatch push notification to user
     await Promise.allSettled([
-      sendPushToUser(user.id, {
-        title: "Session Balance Update 🏋️",
-        body,
-        url: "/member",
-        tag: "session-reminder-" + new Date().toISOString().split("T")[0],
-      }),
-      sendPushToUser(amData.id, {
-        title: "Session Balance Update 🏋️",
-        body,
-        url: "/member",
-        tag: "session-reminder-" + new Date().toISOString().split("T")[0],
-      }),
+      sendPushToUser(
+        user.id,
+        {
+          title: "Session Balance Update 🏋️",
+          body,
+          url: "/member",
+          tag: "session-reminder-" + new Date().toISOString().split("T")[0],
+        },
+        "member_session_reminder"
+      ),
+      sendPushToUser(
+        amData.id,
+        {
+          title: "Session Balance Update 🏋️",
+          body,
+          url: "/member",
+          tag: "session-reminder-" + new Date().toISOString().split("T")[0],
+        },
+        "member_session_reminder"
+      ),
     ]);
 
     return NextResponse.json({
