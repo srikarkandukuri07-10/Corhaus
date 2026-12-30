@@ -177,10 +177,11 @@ export async function POST(request: Request) {
       })
       .eq("id", memberId);
 
-    // Update plan and extend validity
+    // Update plan and extend validity.
+    // NOTE: do not set plan status="frozen" — member_purchased_plans_status_check only
+    // allows 'active' | 'expired' | 'cancelled'; freeze state lives in freeze_status.
     if (activePlan) {
       const updateObj: any = {
-        status: "frozen",
         freeze_status: "frozen",
         freezes_used: (activePlan.freezes_used || 0) + 1,
       };
@@ -188,10 +189,14 @@ export async function POST(request: Request) {
         const origValidUntil = new Date(activePlan.valid_until);
         updateObj.valid_until = new Date(origValidUntil.getTime() + finalDays * 86400000).toISOString().split("T")[0];
       }
-      await serviceClient
+      const { error: planUpdateErr } = await serviceClient
         .from("member_purchased_plans")
         .update(updateObj)
         .eq("id", activePlan.id);
+      if (planUpdateErr) {
+        console.error("Error updating purchased plan freeze status:", planUpdateErr);
+        return NextResponse.json({ error: "Failed to update plan freeze status: " + planUpdateErr.message }, { status: 500 });
+      }
     }
 
     // Mark notification read
