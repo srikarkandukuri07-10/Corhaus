@@ -109,7 +109,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     });
   } catch (err: any) {
     console.error("GET /api/support/tickets/[id] error:", err);
-    return NextResponse.json({ error: err.message || "Internal server error" }, { status: 500 });
+    console.error("Support ticket error:", err); return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
 
@@ -205,6 +205,6 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     return NextResponse.json({ success: true, ticket: updatedTicket });
   } catch (err: any) {
     console.error("PATCH /api/support/tickets/[id] error:", err);
-    return NextResponse.json({ error: err.message || "Internal server error" }, { status: 500 });
+    console.error("Support ticket error:", err); return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

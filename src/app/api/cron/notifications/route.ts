@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import crypto from "crypto";
 import { getServiceClient } from "@/lib/auth/server";
 import { runMemberExpiryAlerts, runTomorrowClassesCheck } from "@/lib/push/jobs";
 
@@ -7,7 +8,13 @@ export async function GET(req: Request) {
   const token = authHeader.replace(/^Bearer\s+/i, "").trim();
   const cronSecret = process.env.CRON_SECRET?.trim();
 
-  if (!cronSecret || token !== cronSecret) {
+  const secretOk = (() => {
+    if (!cronSecret || !token) return false;
+    const a = Buffer.from(token, "utf8");
+    const b = Buffer.from(cronSecret, "utf8");
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  })();
+  if (!secretOk) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

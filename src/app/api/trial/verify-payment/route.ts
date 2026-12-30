@@ -34,7 +34,12 @@ export async function POST(req: Request) {
 
     // Verify signature
     const expectedSignature = crypto.createHmac("sha256", keySecret).update(`${razorpay_order_id}|${razorpay_payment_id}`).digest("hex");
-    if (expectedSignature !== razorpay_signature) {
+    const sigOk = (() => {
+      const a = Buffer.from(expectedSignature, "utf8");
+      const b = Buffer.from(String(razorpay_signature), "utf8");
+      return a.length === b.length && crypto.timingSafeEqual(a, b);
+    })();
+    if (!sigOk) {
       return NextResponse.json({ error: "Payment verification failed" }, { status: 400 });
     }
 

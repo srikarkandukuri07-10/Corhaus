@@ -25,7 +25,7 @@ export async function GET() {
     });
   } catch (err: any) {
     console.error("[PUSH SUBSCRIBE GET] Error:", err);
-    return NextResponse.json({ error: err.message || "Internal error" }, { status: 500 });
+    return NextResponse.json({ error: "Internal error" }, { status: 500 });
   }
 }
 
@@ -73,13 +73,13 @@ export async function POST(req: Request) {
 
     if (error) {
       console.error("[PUSH SUBSCRIBE] Upsert error:", error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ error: "Internal error" }, { status: 500 });
     }
 
     return NextResponse.json({ success: true, staffRole });
   } catch (err: any) {
     console.error("[PUSH SUBSCRIBE] Server error:", err);
-    return NextResponse.json({ error: err.message || "Internal error" }, { status: 500 });
+    return NextResponse.json({ error: "Internal error" }, { status: 500 });
   }
 }
 
@@ -105,6 +105,6 @@ export async function DELETE(req: Request) {
     return NextResponse.json({ success: true });
   } catch (err: any) {
     console.error("[PUSH UNSUBSCRIBE] Error:", err);
-    return NextResponse.json({ error: err.message || "Internal error" }, { status: 500 });
+    return NextResponse.json({ error: "Internal error" }, { status: 500 });
   }
 }
