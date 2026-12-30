@@ -250,8 +250,9 @@ export default function AdminLayout({
     isActive ? "sidebar-active text-white font-bold" : "text-on-rail hover:text-white hover:bg-rail-hover font-semibold";
 
   const navLinkClassWithPerm = (isActive: boolean, perm: string) => {
+    // No permission -> hide the item entirely (no locked/dimmed placeholder).
     if (!hasPerm(perm)) {
-      return "text-on-rail-3 opacity-60 cursor-not-allowed font-semibold";
+      return "hidden";
     }
     return navLinkClass(isActive);
   };
@@ -274,12 +275,8 @@ export default function AdminLayout({
         </Link>
       );
     }
-    return (
-      <span className="flex items-center justify-between px-3 py-3 rounded-xl text-sm font-semibold text-on-rail-3 opacity-60 cursor-not-allowed">
-        {label}
-        <svg className="w-3.5 h-3.5 text-on-rail-3 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
-      </span>
-    );
+    // No permission -> hide the item entirely (no locked placeholder).
+    return null;
   };
 
 
@@ -308,6 +305,7 @@ export default function AdminLayout({
           </div>
 
           {/* Section: PEOPLE & CLASSES */}
+          {(hasPerm("members.view") || hasPerm("members.trial") || hasPerm("staff.view") || hasPerm("classes.view") || hasPerm("pt.view") || hasPerm("attendance.scan")) && (
           <div>
             <p className="text-[10px] font-bold text-on-rail-3 uppercase tracking-[0.12em] px-3 mb-2">
               PEOPLE &amp; CLASSES
@@ -394,8 +392,10 @@ export default function AdminLayout({
               </Link>
             </div>
           </div>
+          )}
 
           {/* Section: SALES & BILLING */}
+          {(hasPerm("billing.view") || hasPerm("packages.view") || hasPerm("expenses.view")) && (
           <div>
             <p className="text-[10px] font-bold text-on-rail-3 uppercase tracking-[0.12em] px-3 mb-2">
               SALES &amp; BILLING
@@ -426,6 +426,7 @@ export default function AdminLayout({
               {/* Sub-items inside Billing section */}
               {isBillingActive && hasPerm("billing.view") && (
                 <div className="ml-4 pl-3 border-l border-white/15 space-y-1 mt-1">
+                  {hasPerm("billing.create") && (
                   <Link
                     href="/admin/billing"
                     className={`block px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
@@ -436,6 +437,8 @@ export default function AdminLayout({
                   >
                     Create Bill
                   </Link>
+                  )}
+                  {hasPerm("packages.view") && (
                   <Link
                     href="/admin/billing/plan-items"
                     className={`block px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
@@ -446,6 +449,7 @@ export default function AdminLayout({
                   >
                     Plan Catalogue
                   </Link>
+                  )}
                   <Link
                     href="/admin/billing/invoices"
                     className={`block px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
@@ -469,8 +473,10 @@ export default function AdminLayout({
               </Link>
             </div>
           </div>
+          )}
 
           {/* Section: ANALYTICS & REPORTS */}
+          {hasPerm("reports.view") && (
           <div>
             <p className="text-[10px] font-bold text-on-rail-3 uppercase tracking-[0.12em] px-3 mb-2">
               ANALYTICS &amp; REPORTS
@@ -487,6 +493,7 @@ export default function AdminLayout({
               </Link>
             </div>
           </div>
+          )}
 
           {/* Section: INBOX (last but one in side navbar) */}
           {hasPerm("members.view") && (
@@ -682,7 +689,9 @@ export default function AdminLayout({
                 Dashboard
               </Link>
 
-              <p className="text-[10px] font-bold text-on-rail-3 uppercase tracking-[0.12em] px-3 pt-3 pb-1">PEOPLE &amp; CLASSES</p>
+              {(hasPerm("members.view") || hasPerm("members.trial") || hasPerm("staff.view") || hasPerm("classes.view") || hasPerm("pt.view") || hasPerm("attendance.scan")) && (
+                <p className="text-[10px] font-bold text-on-rail-3 uppercase tracking-[0.12em] px-3 pt-3 pb-1">PEOPLE &amp; CLASSES</p>
+              )}
               {mobileLink("members.view", "/admin/members", "Members")}
               {mobileLink("members.trial", "/admin/trial-members", "Trial Members")}
               {mobileLink("members.trial", "/admin/leads", "Leads & Enquiries")}
@@ -692,12 +701,16 @@ export default function AdminLayout({
               {mobileLink("pt.view", "/admin/pt", "PT Scheduler")}
               {mobileLink("attendance.scan", "/admin/scanner", "Attendance Scanner")}
 
-              <p className="text-[10px] font-bold text-on-rail-3 uppercase tracking-[0.12em] px-3 pt-4 pb-1">SALES &amp; BILLING</p>
+              {(hasPerm("billing.view") || hasPerm("packages.view") || hasPerm("expenses.view")) && (
+                <p className="text-[10px] font-bold text-on-rail-3 uppercase tracking-[0.12em] px-3 pt-4 pb-1">SALES &amp; BILLING</p>
+              )}
               {mobileLink("billing.view", "/admin/billing", "Billing")}
               {mobileLink("packages.view", "/admin/packages", "Packages & Plans")}
               {mobileLink("expenses.view", "/admin/expenses", "Expenses")}
 
-              <p className="text-[10px] font-bold text-on-rail-3 uppercase tracking-[0.12em] px-3 pt-4 pb-1">ANALYTICS</p>
+              {hasPerm("reports.view") && (
+                <p className="text-[10px] font-bold text-on-rail-3 uppercase tracking-[0.12em] px-3 pt-4 pb-1">ANALYTICS</p>
+              )}
               {mobileLink("reports.view", "/admin/reports", "Reports & Analytics")}
 
 
@@ -795,17 +808,7 @@ export default function AdminLayout({
                 </svg>
                 <span>Staff</span>
               </Link>
-            ) : (
-              <span
-                title="Locked: Requires staff.view permission"
-                className="relative flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border border-line-2 bg-surface opacity-50 cursor-not-allowed"
-              >
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-                </svg>
-                <span>Staff</span>
-              </span>
-            )}
+            ) : null}
             {hasPerm("support.view") ? (
               <Link
                 href="/admin/support"
@@ -821,17 +824,7 @@ export default function AdminLayout({
                 </svg>
                 <span>Support</span>
               </Link>
-            ) : (
-              <span
-                title="Locked: Requires support.view permission"
-                className="relative flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border border-line-2 bg-surface opacity-50 cursor-not-allowed"
-              >
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z" />
-                </svg>
-                <span>Support</span>
-              </span>
-            )}
+            ) : null}
             <NotificationsButton role="admin" />
             <LocationSwitcher showManage={isOwnerUser} />
             <div className="relative">

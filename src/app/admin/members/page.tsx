@@ -6,6 +6,7 @@ import { useLockBody } from "@/lib/useLockBody";
 import { createClient } from "@/lib/supabase/client";
 import Pagination, { usePagination } from "@/components/pagination";
 import { useActiveLocation } from "@/lib/useActiveLocation";
+import { usePermissions } from "@/lib/usePermissions";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { WhatsAppIcon } from "@/components/icons/WhatsAppIcon";
@@ -276,6 +277,7 @@ function MembersPageContent() {
   const searchParams = useSearchParams();
   // Active branch (server-verified): new members land here; RLS enforces reads.
   const { activeLocationId } = useActiveLocation();
+  const { hasPerm } = usePermissions();
 
   // Data states
   const [members, setMembers] = useState<ApprovedMember[]>([]);
@@ -1908,6 +1910,7 @@ function MembersPageContent() {
                     >
                       Edit Profile
                     </button>
+                    {hasPerm("members.delete") && (
                     <button
                       onClick={() => {
                         setDeleteConfirmEmail("");
@@ -1917,6 +1920,7 @@ function MembersPageContent() {
                     >
                       Delete Member
                     </button>
+                    )}
                   </div>
                 </div>
               </div>
