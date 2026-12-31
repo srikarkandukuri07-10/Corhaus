@@ -355,10 +355,11 @@ export async function POST(request: Request) {
       console.warn("Could not insert into membership_freezes table:", e);
     }
 
-    // Extend plan valid_until by freezeDays so paid membership days are preserved
+    // Extend plan valid_until by freezeDays so paid membership days are preserved.
+    // NOTE: do not set plan status="frozen" — member_purchased_plans_status_check only
+    // allows 'active' | 'expired' | 'cancelled'; freeze state lives in freeze_status.
     if (targetPlan) {
       const updateObj: any = {
-        status: "frozen",
         freeze_status: "frozen",
         freezes_used: (targetPlan.freezes_used || 0) + 1,
       };
@@ -366,10 +367,14 @@ export async function POST(request: Request) {
         const origValidUntil = new Date(targetPlan.valid_until);
         updateObj.valid_until = new Date(origValidUntil.getTime() + days * 86400000).toISOString().split("T")[0];
       }
-      await serviceClient
+      const { error: planUpdateErr } = await serviceClient
         .from("member_purchased_plans")
         .update(updateObj)
         .eq("id", targetPlan.id);
+      if (planUpdateErr) {
+        console.error("Error updating purchased plan freeze status:", planUpdateErr);
+        return NextResponse.json({ error: "Failed to update plan freeze status: " + planUpdateErr.message }, { status: 500 });
+      }
     }
 
     // Update approved_members freeze_status & freezes_used
