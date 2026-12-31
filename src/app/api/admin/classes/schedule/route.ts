@@ -47,56 +47,88 @@ export async function POST(req: Request) {
     if (!locationId) return locationDenied("No accessible location found for this account.");
 
     const body = await req.json();
-    const sessions = body.sessions;
+    const sessions: unknown = body?.sessions;
+    const MAX_BATCH = 20;
+    const MAX_DAYS_AHEAD = 90;
 
-    if (!sessions || !Array.isArray(sessions) || sessions.length === 0) {
-      return NextResponse.json({ error: "No sessions provided for scheduling." }, { status: 400 });
+    if (!Array.isArray(sessions) || sessions.length === 0 || sessions.length > MAX_BATCH) {
+      return NextResponse.json({ error: `Schedule between 1 and ${MAX_BATCH} classes per request.` }, { status: 400 });
     }
 
-    // Force every new session into the active branch (ignore client location_id).
-    let currentInserts: any[] = JSON.parse(JSON.stringify(sessions)).map((s: any) => ({
-      ...s,
-      location_id: locationId,
-    }));
-    let lastError: any = null;
-
-    // Retry loop stripping un-cached schema columns if PostgREST cache has not reloaded
-    for (let attempt = 0; attempt < 10; attempt++) {
-      const { data, error } = await serviceClient.from("classes").insert(currentInserts).select();
-
-      if (!error) {
-        return NextResponse.json({ success: true, count: currentInserts.length, data });
+    // Keep schedule writes small and predictable. Do not trust arbitrary fields
+    // or location IDs supplied by the browser.
+    const nowIst = new Date(Date.now() + 330 * 60_000);
+    const todayIst = nowIst.toISOString().slice(0, 10);
+    const lastAllowed = new Date(Date.UTC(
+      Number(todayIst.slice(0, 4)), Number(todayIst.slice(5, 7)) - 1,
+      Number(todayIst.slice(8, 10)) + MAX_DAYS_AHEAD,
+    )).toISOString().slice(0, 10);
+    const seen = new Set<string>();
+    const inserts: Record<string, unknown>[] = [];
+    for (const raw of sessions) {
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        return NextResponse.json({ error: "Invalid class payload." }, { status: 400 });
       }
-
-      lastError = error;
-      const errMsg = error.message || "";
-
-      // Extract un-cached column name from PostgREST error
-      const match = errMsg.match(/Could not find the '([^']+)' column/i);
-      if (match && match[1]) {
-        const missingCol = match[1];
-        console.warn(`[Schedule API] Stripping un-cached column '${missingCol}' and retrying...`);
-        currentInserts = currentInserts.map((item) => {
-          const clone = { ...item };
-          delete clone[missingCol];
-          return clone;
-        });
-      } else {
-        // Fallback: strip optional non-core columns if schema is strictly basic
-        console.warn(`[Schedule API] General insert error: ${errMsg}. Stripping extra fields.`);
-        currentInserts = currentInserts.map(({ title, instructor, class_date, class_time, max_capacity, is_active }) => ({
-          title,
-          instructor,
-          class_date,
-          class_time,
-          max_capacity: max_capacity || 10,
-          is_active: is_active !== false,
-          location_id: locationId,
-        }));
+      const s = raw as Record<string, unknown>;
+      const title = typeof s.title === "string" ? s.title.trim() : "";
+      const instructor = typeof s.instructor === "string" ? s.instructor.trim() : "";
+      const date = typeof s.class_date === "string" ? s.class_date : "";
+      const time = typeof s.class_time === "string" ? s.class_time : "";
+      const capacity = s.max_capacity;
+      if (!title || title.length > 120 || !instructor || instructor.toLowerCase() === "staff" ||
+          instructor.length > 120 || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+          Number.isNaN(Date.parse(date + "T00:00:00Z")) ||
+          date < todayIst || date > lastAllowed ||
+          !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(time) ||
+          !Number.isInteger(capacity) || (capacity as number) < 1 || (capacity as number) > 100) {
+        return NextResponse.json({
+          error: `Each class needs a real instructor, valid time and capacity, and a date within ${MAX_DAYS_AHEAD} days.`,
+        }, { status: 400 });
       }
+      const key = `${date}|${time.slice(0, 5)}|${title.toLowerCase()}|${instructor.toLowerCase()}`;
+      if (seen.has(key)) {
+        return NextResponse.json({ error: "Duplicate classes within this schedule request." }, { status: 409 });
+      }
+      seen.add(key);
+      // Whitelist supported columns rather than forwarding arbitrary client values.
+      const allowed = [
+        "class_type_id", "end_time", "buffer_minutes", "category",
+        "difficulty", "duration_minutes", "location_room",
+        "equipment_required", "recurring_rule", "parent_recurring_id",
+      ];
+      const item: Record<string, unknown> = {
+        title, instructor, class_date: date, class_time: time,
+        max_capacity: capacity, location_id: locationId, status: "scheduled", is_active: true,
+      };
+      for (const field of allowed) if (s[field] !== undefined) item[field] = s[field];
+      inserts.push(item);
     }
 
-    return NextResponse.json({ error: lastError?.message || "Failed to schedule sessions after retries." }, { status: 500 });
+    // Detect a repeated bulk submission before writing. This protects against
+    // double-clicks/retries; a future DB unique constraint can also cover races.
+    const dates = inserts.map(s => s.class_date as string).sort();
+    const { data: existing, error: existingError } = await serviceClient.from("classes")
+      .select("title,instructor,class_date,class_time")
+      .eq("location_id", locationId)
+      .gte("class_date", dates[0])
+      .lte("class_date", dates[dates.length - 1]);
+    if (existingError) {
+      console.error("Schedule duplicate check failed:", existingError);
+      return NextResponse.json({ error: "Unable to verify existing schedule." }, { status: 503 });
+    }
+    if ((existing || []).some(s => seen.has(
+      `${s.class_date}|${String(s.class_time).slice(0, 5)}|${String(s.title).toLowerCase()}|${String(s.instructor).toLowerCase()}`
+    ))) {
+      return NextResponse.json({ error: "One or more classes already exist. Refresh the schedule before retrying." }, { status: 409 });
+    }
+
+    const { data, error } = await serviceClient.from("classes").insert(inserts).select();
+    if (error) {
+      console.error("Schedule insert failed:", error);
+      return NextResponse.json({ error: "Unable to create classes." }, { status: 500 });
+    }
+    return NextResponse.json({ success: true, count: inserts.length, data });
+
   } catch (err: any) {
     console.error("POST /api/admin/classes/schedule error:", err);
     return NextResponse.json({ error: err.message || "Internal server error" }, { status: 500 });
