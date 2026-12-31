@@ -377,7 +377,7 @@ function AdminWhatsAppInboxInner() {
     }
   }, []);
 
-  // Initial load and polling loop (every 5 seconds)
+  // Initial load and polling loop (every 30 seconds; was 5s DB hammer)
   useEffect(() => {
     let mounted = true;
     fetchConversations(false);
@@ -389,7 +389,7 @@ function AdminWhatsAppInboxInner() {
           fetchMessagesForPhone(selectedPhoneRef.current, true);
         }
       }
-    }, 5000);
+    }, 30000);
 
     return () => {
       mounted = false;

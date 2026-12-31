@@ -38,7 +38,7 @@ export default function AdminLayout({
       } catch {}
     }
     fetchUnread();
-    const interval = setInterval(fetchUnread, 15000);
+    const interval = setInterval(fetchUnread, 60000);
     return () => clearInterval(interval);
   }, []);
   const router = useRouter();

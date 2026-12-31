@@ -27,7 +27,7 @@ export async function GET(req: Request) {
     const locAccess = await getLocationAccess(auth.user);
     const locationId = resolveActiveLocation(locAccess, req);
     if (!locationId) return locationDenied("No accessible location found for this account.");
-    const { data, error } = await auth.client.from("leads").select("*").eq("location_id", locationId).order("created_at", { ascending: false });
+    const { data, error } = await auth.client.from("leads").select("id,full_name,phone_number,email,source,source_detail,primary_location,interest,convertibility,pipeline_stage,assigned_to,follow_up_at,follow_up_completed_at,follow_up_outcome,notes,preferred_time,message,converted_member_id,converted_at,payment_status,created_at,updated_at,location_id").eq("location_id", locationId).order("created_at", { ascending: false });
     if (error) {
       // Graceful handling for DBs where migration hasn't run yet
       if (error.code === "42P01" || error.message?.includes("leads") || error.code === "PGRST204") {

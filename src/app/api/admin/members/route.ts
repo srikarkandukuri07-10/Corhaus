@@ -120,7 +120,11 @@ export async function GET(req: Request) {
       supabase.from("profiles").select("email, avatar_url"),
       supabase.from("member_purchased_plans").select("*").eq("location_id", locationId).order("created_at", { ascending: false }),
       supabase.from("customers").select("id, approved_member_id").eq("location_id", locationId),
-      supabase.from("invoices").select("*, invoice_items(*)").eq("location_id", locationId).order("created_at", { ascending: false }),
+      // Slim invoice columns only: the list view needs the latest invoice per
+      // member for display/fallback; the full history + items embed made this
+      // endpoint ship ~450KB on every load. Items for the synthetic-plan
+      // fallback are fetched below only for plan-less members.
+      supabase.from("invoices").select("id,customer_id,invoice_number,grand_total,payment_status,amount_paid,subtotal,discount_amount,created_at").eq("location_id", locationId).order("created_at", { ascending: false }),
     ]);
 
     if (approvedRes.error) {
@@ -161,6 +165,25 @@ export async function GET(req: Request) {
       }
     });
 
+    // Items only for plan-less members (synthetic-plan fallback below)
+    const fallbackInvoiceIds = new Set<string>();
+    approvedData.forEach((m: any) => {
+      if (!(plansByMember.get(m.id)?.length)) {
+        const inv = invoiceByMemberMap.get(m.id);
+        if (inv) fallbackInvoiceIds.add(inv.id);
+      }
+    });
+    const itemByInvoiceId = new Map<string, any>();
+    if (fallbackInvoiceIds.size > 0) {
+      const { data: fbItems } = await supabase
+        .from("invoice_items")
+        .select("invoice_id,name,category,sessions")
+        .in("invoice_id", [...fallbackInvoiceIds]);
+      (fbItems || []).forEach((it: any) => {
+        if (!itemByInvoiceId.has(it.invoice_id)) itemByInvoiceId.set(it.invoice_id, it);
+      });
+    }
+
     const fullMembersList = approvedData.map((m: any) => {
       const mPlans = plansByMember.get(m.id) || [];
       let activeP = mPlans.find((p) => p.status === "active" || p.status === "frozen") || mPlans[0] || null;
@@ -168,8 +191,7 @@ export async function GET(req: Request) {
       if (!activeP) {
         const inv = invoiceByMemberMap.get(m.id);
         if (inv) {
-          const invItems = inv.invoice_items || inv.items || [];
-          const item = invItems[0] || null;
+          const item = itemByInvoiceId.get(inv.id) || null;
           const planName = item?.name || inv.plan_name || null;
 
           if (planName) {

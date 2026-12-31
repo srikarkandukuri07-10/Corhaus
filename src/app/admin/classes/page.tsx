@@ -438,21 +438,29 @@ export default function AdminClassesModulePage() {
   }, [fetchAllData]);
 
   useEffect(() => {
+    // Debounced: bursts of booking changes coalesce into one reload.
+    let reloadTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleReload = () => {
+      if (reloadTimer) clearTimeout(reloadTimer);
+      reloadTimer = setTimeout(() => fetchAllData(true), 2500);
+    };
     const channel = supabase
       .channel("studio-classes-realtime")
-      .on("postgres_changes", { event: "*", schema: "public", table: "classes" }, () => fetchAllData(true))
-      .on("postgres_changes", { event: "*", schema: "public", table: "bookings" }, () => fetchAllData(true))
-      .on("postgres_changes", { event: "*", schema: "public", table: "class_types" }, () => fetchAllData(true))
+      .on("postgres_changes", { event: "*", schema: "public", table: "classes" }, () => scheduleReload())
+      .on("postgres_changes", { event: "*", schema: "public", table: "bookings" }, () => scheduleReload())
+      .on("postgres_changes", { event: "*", schema: "public", table: "class_types" }, () => scheduleReload())
       .subscribe();
 
     return () => {
+      if (reloadTimer) clearTimeout(reloadTimer);
       supabase.removeChannel(channel);
     };
   }, [supabase, fetchAllData]);
 
-  // 5-second polling as safety net in case Realtime misses an event
+  // 60-second polling as safety net in case Realtime misses an event
+  // (was 5s: every open classes page hammered the DB constantly)
   useEffect(() => {
-    const interval = setInterval(() => fetchAllData(true), 5000);
+    const interval = setInterval(() => fetchAllData(true), 60000);
     return () => clearInterval(interval);
   }, [fetchAllData]);
 

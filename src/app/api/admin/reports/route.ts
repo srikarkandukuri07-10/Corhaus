@@ -78,6 +78,8 @@ async function getAdminClient() {
         : getPeriodRange(periodParam || "allTime", now);
 
     // Execute queries in parallel for optimal performance
+    // Slim column lists: only fields this route + reportMetrics actually read.
+    // (attendance fetch removed — it was never used; analytics derive from bookings.)
     const [
       invoicesRes,
       invoiceItemsRes,
@@ -85,7 +87,6 @@ async function getAdminClient() {
       plansRes,
       classesRes,
       bookingsRes,
-      attendanceRes,
       staffRes,
       ptSessionsRes,
       productsRes,
@@ -99,16 +100,15 @@ async function getAdminClient() {
       expensesRes,
       staffLocRes,
     ] = await Promise.all([
-      client.from("invoices").select("*").eq("location_id", locationId).order("created_at", { ascending: false }),
-      client.from("invoice_items").select("*").eq("location_id", locationId),
-      client.from("approved_members").select("*").eq("location_id", locationId).order("created_at", { ascending: false }),
-      client.from("member_purchased_plans").select("*").eq("location_id", locationId).order("created_at", { ascending: false }),
-      client.from("classes").select("*").eq("location_id", locationId).order("class_date", { ascending: false }),
-      client.from("bookings").select("*").eq("location_id", locationId).order("created_at", { ascending: false }),
-      client.from("attendance").select("*").eq("location_id", locationId),
-      client.from("staff_members").select("*"),
-      client.from("pt_sessions").select("*").eq("location_id", locationId).order("session_date", { ascending: false }),
-      client.from("billing_plan_items").select("*").eq("location_id", locationId),
+      client.from("invoices").select("id,invoice_number,customer_id,customer_name,customer_email,customer_phone,subtotal,discount_type,discount_value,discount_amount,grand_total,payment_status,payment_method,amount_paid,transaction_reference,notes,due_date,created_at").eq("location_id", locationId).order("created_at", { ascending: false }),
+      client.from("invoice_items").select("invoice_id,category,name,total_price,quantity,unit_price").eq("location_id", locationId),
+      client.from("approved_members").select("id,full_name,email,membership_status,freeze_status,created_at").eq("location_id", locationId).order("created_at", { ascending: false }),
+      client.from("member_purchased_plans").select("id,approved_member_id,invoice_id,invoice_item_id,plan_name,category,status,valid_from,valid_until,sessions_total,sessions_remaining,freeze_status,freezes_used,created_at,location_id").eq("location_id", locationId).order("created_at", { ascending: false }),
+      client.from("classes").select("id,title,instructor,class_date,class_time,category,max_capacity").eq("location_id", locationId).order("class_date", { ascending: false }),
+      client.from("bookings").select("id,class_id,booking_status,attendance_status,checked_in_at,created_at").eq("location_id", locationId).order("created_at", { ascending: false }),
+      client.from("staff_members").select("id,full_name,role,location_id,group_class_commission,pt_commission,monthly_salary"),
+      client.from("pt_sessions").select("id,trainer_name,status,session_date,member_id").eq("location_id", locationId).order("session_date", { ascending: false }),
+      client.from("billing_plan_items").select("id,name,category,price,sessions,stock_quantity").eq("location_id", locationId),
       client.from("membership_freezes").select("*").eq("location_id", locationId),
       client.from("freeze_requests").select("*").eq("location_id", locationId),
       client.from("referral_codes").select("*").eq("location_id", locationId),
@@ -116,7 +116,7 @@ async function getAdminClient() {
       client.from("member_discounts").select("*").eq("location_id", locationId),
       client.from("trial_members").select("*").eq("location_id", locationId).order("created_at", { ascending: false }),
       client.from("support_tickets").select("*").eq("location_id", locationId).order("created_at", { ascending: false }),
-      client.from("expenses").select("*").eq("location_id", locationId).order("expense_date", { ascending: false }),
+      client.from("expenses").select("expense_date,amount,created_at").eq("location_id", locationId).order("expense_date", { ascending: false }),
       client.from("staff_locations").select("staff_id").eq("location_id", locationId),
     ]);
 
@@ -126,7 +126,6 @@ async function getAdminClient() {
     const purchasedPlans = plansRes.data || [];
     const classes = classesRes.data || [];
     const bookings = bookingsRes.data || [];
-    const attendance = attendanceRes.data || [];
     // Staff directory scoped to the active branch (primary or mapped).
     // Sessions/classes are already branch-filtered, so cross-branch trainers
     // can't leak in through performance calculations either.
