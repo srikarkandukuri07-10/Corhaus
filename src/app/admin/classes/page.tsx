@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback, useMemo, useTransition, useRef } from "react";
 import { useActiveLocation } from "@/lib/useActiveLocation";
+import { formatYmdLocal, generateRecurringDates } from "@/lib/businessDates";
 import { useLockBody } from "@/lib/useLockBody";
 import { createPortal } from "react-dom";
 import { createClient } from "@/lib/supabase/client";
@@ -237,7 +238,7 @@ export default function AdminClassesModulePage() {
     for (let i = 0; i < 7; i++) {
       const d = new Date(monday);
       d.setDate(monday.getDate() + i);
-      const isoDate = d.toISOString().split("T")[0];
+      const isoDate = formatYmdLocal(d);
       const dayName = d.toLocaleDateString("en-US", { weekday: "short" });
       const dayNum = d.getDate();
       const isToday = isoDate === todayIso;
@@ -654,22 +655,12 @@ export default function AdminClassesModulePage() {
     const sessionInserts: any[] = [];
 
     if (isRecurring && recurringDays.length > 0) {
-      // Generate sessions: for each selected day-of-week, find first occurrence >= sessDate
-      // then repeat for recurringWeeks consecutive weeks
-      const startDate = new Date(sessDate + "T00:00:00");
-      const startDayOfWeek = startDate.getDay();
-
-      recurringDays.slice().sort((a, b) => a - b).forEach((dayOfWeek) => {
-        let daysUntil = (dayOfWeek - startDayOfWeek + 7) % 7;
-        const firstOccurrence = new Date(startDate);
-        firstOccurrence.setDate(startDate.getDate() + daysUntil);
-
-        for (let week = 0; week < recurringWeeks; week++) {
-          const sessionDate = new Date(firstOccurrence);
-          sessionDate.setDate(firstOccurrence.getDate() + week * 7);
-          sessionInserts.push({ ...basePayload, class_date: sessionDate.toISOString().split("T")[0] });
-        }
-      });
+      // Generate sessions: for each selected day-of-week, first occurrence >= sessDate,
+      // then repeat for recurringWeeks consecutive weeks. IST-safe calendar math
+      // (toISOString() would shift every date back one day in UTC+ timezones).
+      for (const classDate of generateRecurringDates(sessDate, recurringDays, recurringWeeks)) {
+        sessionInserts.push({ ...basePayload, class_date: classDate });
+      }
     } else {
       sessionInserts.push({ ...basePayload, class_date: sessDate });
     }
@@ -723,7 +714,7 @@ export default function AdminClassesModulePage() {
       if (!res.ok || data.error) {
         setActionError("Failed to schedule session: " + (data.error || "Unknown error"));
       } else {
-        setActionSuccess(`Successfully scheduled ${sessionInserts.length} session(s)!`);
+        setActionSuccess(`Successfully scheduled ${data.count ?? sessionInserts.length} session(s)!${data.skipped ? ` (${data.skipped} already existed and were skipped)` : ""}`);
         setShowScheduleModal(false);
         fetchAllData();
       }

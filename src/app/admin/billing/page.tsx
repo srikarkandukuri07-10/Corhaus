@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { usePermissions } from "@/lib/usePermissions";
+import { formatYmdLocal, addDaysYmd } from "@/lib/businessDates";
 import { useActiveLocation } from "@/lib/useActiveLocation";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -583,13 +584,13 @@ export default function CreateBillPage() {
               .eq("invoice_id", invoiceId).eq("grants_member_dashboard_access", true);
 
             if (savedItems?.length) {
-              const today = new Date().toISOString().split("T")[0];
+              const today = formatYmdLocal(new Date());
               await supabase.from("member_purchased_plans").insert(
                 savedItems.map((si) => {
                   const ci = cartItems.find((c) => c.id === si.billing_plan_item_id);
                   const total = si.sessions && ci ? si.sessions * ci.quantity : null;
                   const validUntil = si.validity_days
-                    ? new Date(Date.now() + si.validity_days * 86400000).toISOString().split("T")[0]
+                    ? addDaysYmd(today, si.validity_days)
                     : null;
                   return {
                     approved_member_id: targetMemberId,
