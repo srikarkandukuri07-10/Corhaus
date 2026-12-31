@@ -86,7 +86,9 @@ export async function GET(req: Request) {
     if (attendanceRes.data) {
       checkIns = attendanceRes.data.filter((a: any) => {
         const dt = a.scanned_at || a.created_at;
-        return dt && dt.startsWith(todayStr);
+        if (!dt) return false;
+        const timestamp = Date.parse(dt);
+        return Number.isFinite(timestamp) && timestamp >= Date.parse(todayStartIso) && timestamp < Date.parse(todayEndIst);
       }).length;
     }
 
