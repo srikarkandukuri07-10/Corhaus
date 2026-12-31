@@ -422,7 +422,7 @@ export default function PtSchedulerPage() {
       start_date: slotDates[0],
       duration_minutes: bookDuration,
       start_time: bookTime,
-      recurring_days: bookOption === "weekly" ? [new Date(baseDate).getDay()] : [],
+      recurring_days: bookOption === "weekly" ? [parseYmdLocal(bookDate).getDay()] : [],
       ...(bookBranch ? { location_id: bookBranch } : {}),
     }, { onConflict: "member_id" });
     if (assignErr) {
