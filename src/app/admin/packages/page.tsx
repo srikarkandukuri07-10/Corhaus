@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useActiveLocation } from "@/lib/useActiveLocation";
+import { usePermissions } from "@/lib/usePermissions";
 import { useLockBody } from "@/lib/useLockBody";
 import { createClient } from "@/lib/supabase/client";
 
@@ -71,6 +72,7 @@ export default function PackagesAndPlansPage() {
   const supabase = createClient();
   // Active branch (server-verified): new catalogue items are tagged with it.
   const { activeLocationId } = useActiveLocation();
+  const { hasPerm } = usePermissions();
   const [plans, setPlans] = useState<PlanItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<TabCategory>("Class Packages");
@@ -344,6 +346,7 @@ export default function PackagesAndPlansPage() {
           </select>
         </div>
 
+        {hasPerm("packages.manage") && (
         <button
           onClick={handleOpenCreateModal}
           className="px-5 py-2.5 rounded-2xl bg-emerald-600 text-white text-xs font-extrabold hover:bg-emerald-700 shadow-md shadow-emerald-600/20 flex items-center gap-2 transition-all"
@@ -351,6 +354,7 @@ export default function PackagesAndPlansPage() {
           <span className="text-base font-black">+</span>
           Create {activeTab === "PT" ? "PT Plan" : activeTab === "Class Packages" ? "Class Package" : "Plan"}
         </button>
+        )}
       </div>
 
       {/* Packages Grid */}
@@ -389,6 +393,7 @@ export default function PackagesAndPlansPage() {
                     <h3 className="font-extrabold text-sm text-fg line-clamp-1">{plan.name}</h3>
                   </div>
 
+                  {hasPerm("packages.manage") && (
                   <div className="relative">
                     <button
                       onClick={() => setMenuOpenId(isMenuOpen ? null : plan.id)}
@@ -431,6 +436,7 @@ export default function PackagesAndPlansPage() {
                       </div>
                     )}
                   </div>
+                  )}
                 </div>
 
                 {/* Price & Session Rate */}

@@ -6,6 +6,7 @@ import { useLockBody } from "@/lib/useLockBody";
 import { createClient } from "@/lib/supabase/client";
 import Pagination, { usePagination } from "@/components/pagination";
 import { useActiveLocation } from "@/lib/useActiveLocation";
+import { usePermissions } from "@/lib/usePermissions";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { WhatsAppIcon } from "@/components/icons/WhatsAppIcon";
@@ -276,6 +277,7 @@ function MembersPageContent() {
   const searchParams = useSearchParams();
   // Active branch (server-verified): new members land here; RLS enforces reads.
   const { activeLocationId } = useActiveLocation();
+  const { hasPerm } = usePermissions();
 
   // Data states
   const [members, setMembers] = useState<ApprovedMember[]>([]);
@@ -1885,7 +1887,7 @@ function MembersPageContent() {
                 {/* Actions Panel */}
                 <div className="space-y-2 pt-2 border-t border-border-input">
                   <h4 className="text-xs font-bold text-text-muted uppercase tracking-wider mb-2">Member Actions</h4>
-                  {selectedMember.membership_status === "active" ? (
+                  {hasPerm("members.edit") && (selectedMember.membership_status === "active" ? (
                     <button
                       onClick={() => handleUpdateMemberStatus(selectedMember, "frozen")}
                       className="w-full py-2.5 rounded-xl border border-blue-200 bg-blue-50 text-blue-800 text-xs font-semibold hover:bg-blue-100 transition-colors shadow-2xs"
@@ -1899,15 +1901,18 @@ function MembersPageContent() {
                     >
                       Unfreeze / Activate Membership
                     </button>
-                  )}
+                  ))}
 
                   <div className="grid grid-cols-2 gap-2 pt-1">
+                    {hasPerm("members.edit") && (
                     <button
                       onClick={() => handleOpenEdit(selectedMember)}
                       className="w-full py-2.5 rounded-xl border border-border-input bg-surface-2 text-text-primary text-xs font-semibold hover:bg-hover transition-colors shadow-2xs"
                     >
                       Edit Profile
                     </button>
+                    )}
+                    {hasPerm("members.delete") && (
                     <button
                       onClick={() => {
                         setDeleteConfirmEmail("");
@@ -1917,6 +1922,7 @@ function MembersPageContent() {
                     >
                       Delete Member
                     </button>
+                    )}
                   </div>
                 </div>
               </div>

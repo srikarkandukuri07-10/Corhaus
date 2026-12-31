@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback, useMemo, useTransition } from "react";
 import { useActiveLocation } from "@/lib/useActiveLocation";
+import { usePermissions } from "@/lib/usePermissions";
 import { useLockBody } from "@/lib/useLockBody";
 import { createPortal } from "react-dom";
 import { createClient } from "@/lib/supabase/client";
@@ -133,6 +134,7 @@ export default function PtSchedulerPage() {
   const [reassignScope, setReassignScope] = useState<"only" | "all">("only");
 
   const supabase = createClient();
+  const { hasPerm } = usePermissions();
   const [isPending, startTransition] = useTransition();
   // Active branch (server-verified): lists filter to it; new PT records inherit it.
   const { activeLocationId } = useActiveLocation();
@@ -1004,6 +1006,7 @@ export default function PtSchedulerPage() {
                     >
                       Mark No-show
                     </button>
+                    {hasPerm("pt.edit") && (
                     <button
                       onClick={() => {
                         setReschedDate(selectedSession.session_date);
@@ -1014,6 +1017,8 @@ export default function PtSchedulerPage() {
                     >
                       Reschedule
                     </button>
+                    )}
+                    {hasPerm("pt.assign") && (
                     <button
                       onClick={() => {
                         setReassignTrainer(trainers.find(t => t.full_name !== selectedSession.trainer_name)?.full_name || "");
@@ -1024,12 +1029,15 @@ export default function PtSchedulerPage() {
                     >
                       Change Trainer
                     </button>
+                    )}
+                    {hasPerm("pt.cancel") && (
                     <button
                       onClick={() => handleUpdateStatus("cancelled")}
                       className="px-4 py-2 bg-red-600 text-white rounded-xl text-xs font-bold hover:bg-red-700 shadow-xs"
                     >
                       Cancel Session
                     </button>
+                    )}
                   </>
                 )}
                 {selectedSession.status !== "scheduled" && (
