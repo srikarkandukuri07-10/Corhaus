@@ -254,6 +254,18 @@ export default function AdminClassesModulePage() {
     return `${start} – ${end}`;
   }, [currentWeekDays]);
 
+  // Board rows: standard timetable hours (7–11 AM, 4–7 PM starts) plus any
+  // extra hour that actually has a session — keeps the board fitting the
+  // screen with no inner scrolling on typical laptops.
+  const boardSlots = useMemo(() => {
+    const hours = new Set<number>([7, 8, 9, 10, 11, 16, 17, 18, 19]);
+    sessions.forEach((s) => {
+      const h = parseInt(String(s.class_time || "").slice(0, 2), 10);
+      if (!Number.isNaN(h)) hours.add(h);
+    });
+    return [...hours].sort((a, b) => a - b).map((h) => `${String(h).padStart(2, "0")}:00`);
+  }, [sessions]);
+
   // ─── MOBILE DAY VIEW: single-day focus derived from week grid ─────────────
   const mobileSelectedDay = useMemo(() => {
     const days = currentWeekDays;
@@ -894,7 +906,7 @@ export default function AdminClassesModulePage() {
       {/* Top Banner Header */}
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 min-w-0 overflow-hidden">
         <div className="min-w-0">
-          <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-fg tracking-tight break-words leading-tight">
+          <h1 className="text-lg sm:text-xl lg:text-2xl font-extrabold text-fg tracking-tight break-words leading-tight">
             Classes &amp; Studio <span className="text-accent">Management</span>
           </h1>
           <p className="text-sm text-fg-3 mt-1.5 font-medium break-words">
@@ -909,7 +921,7 @@ export default function AdminClassesModulePage() {
                 setSessTitle("");
                 setShowScheduleModal(true);
               }}
-              className="px-6 py-3 rounded-2xl bg-accent text-white text-xs font-bold hover:bg-accent-2 transition-all shadow-md shadow-accent/25 flex items-center gap-2 shrink-0"
+              className="px-4 py-2 rounded-xl bg-accent text-white text-xs font-bold hover:bg-accent-2 transition-all shadow-md shadow-accent/25 flex items-center gap-2 shrink-0"
             >
               <span className="text-base font-extrabold">+</span> Schedule Session
             </button>
@@ -933,42 +945,42 @@ export default function AdminClassesModulePage() {
 
       {/* 4 REAL-TIME KPI SUMMARY CARDS — 2-col compact on mobile */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
-        <div className="bg-surface rounded-xl p-3 sm:p-4 border border-line shadow-xs flex items-center justify-between gap-2 min-w-0 overflow-hidden">
+        <div className="bg-surface rounded-xl p-2.5 sm:p-3 border border-line shadow-xs flex items-center justify-between gap-2 min-w-0 overflow-hidden">
           <div className="min-w-0">
             <p className="text-[10px] sm:text-xs font-bold text-fg-4 uppercase tracking-wider break-words leading-tight">Active Class Types</p>
-            <p className="text-xl sm:text-2xl font-black text-fg mt-0.5">{loading ? "..." : kpiMetrics.activeClassTypes}</p>
+            <p className="text-lg sm:text-xl font-black text-fg mt-0.5">{loading ? "..." : kpiMetrics.activeClassTypes}</p>
           </div>
-          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-accent/10 text-accent flex items-center justify-center shadow-xs shrink-0">
+          <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-xl bg-accent/10 text-accent flex items-center justify-center shadow-xs shrink-0">
             <svg className="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h8m-8 6h16" /></svg>
           </div>
         </div>
 
-        <div className="bg-surface rounded-xl p-3 sm:p-4 border border-line shadow-xs flex items-center justify-between gap-2 min-w-0 overflow-hidden">
+        <div className="bg-surface rounded-xl p-2.5 sm:p-3 border border-line shadow-xs flex items-center justify-between gap-2 min-w-0 overflow-hidden">
           <div className="min-w-0">
             <p className="text-[10px] sm:text-xs font-bold text-fg-4 uppercase tracking-wider break-words leading-tight">Today&apos;s Sessions</p>
-            <p className="text-xl sm:text-2xl font-black text-fg mt-0.5">{loading ? "..." : kpiMetrics.todaySessionsCount}</p>
+            <p className="text-lg sm:text-xl font-black text-fg mt-0.5">{loading ? "..." : kpiMetrics.todaySessionsCount}</p>
           </div>
-          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shadow-xs shrink-0">
+          <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shadow-xs shrink-0">
             <svg className="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
           </div>
         </div>
 
-        <div className="bg-surface rounded-xl p-3 sm:p-4 border border-line shadow-xs flex items-center justify-between gap-2 min-w-0 overflow-hidden">
+        <div className="bg-surface rounded-xl p-2.5 sm:p-3 border border-line shadow-xs flex items-center justify-between gap-2 min-w-0 overflow-hidden">
           <div className="min-w-0">
             <p className="text-[10px] sm:text-xs font-bold text-fg-4 uppercase tracking-wider break-words leading-tight">Total Active Bookings</p>
-            <p className="text-xl sm:text-2xl font-black text-fg mt-0.5">{loading ? "..." : kpiMetrics.totalActiveBookings}</p>
+            <p className="text-lg sm:text-xl font-black text-fg mt-0.5">{loading ? "..." : kpiMetrics.totalActiveBookings}</p>
           </div>
-          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shadow-xs shrink-0">
+          <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shadow-xs shrink-0">
             <svg className="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>
           </div>
         </div>
 
-        <div className="bg-surface rounded-xl p-3 sm:p-4 border border-line shadow-xs flex items-center justify-between gap-2 min-w-0 overflow-hidden">
+        <div className="bg-surface rounded-xl p-2.5 sm:p-3 border border-line shadow-xs flex items-center justify-between gap-2 min-w-0 overflow-hidden">
           <div className="min-w-0">
             <p className="text-[10px] sm:text-xs font-bold text-fg-4 uppercase tracking-wider break-words leading-tight">Attendance Rate</p>
-            <p className="text-xl sm:text-2xl font-black text-fg mt-0.5">{loading ? "..." : `${kpiMetrics.avgAttendancePercent}%`}</p>
+            <p className="text-lg sm:text-xl font-black text-fg mt-0.5">{loading ? "..." : `${kpiMetrics.avgAttendancePercent}%`}</p>
           </div>
-          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shadow-xs shrink-0">
+          <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shadow-xs shrink-0">
             <svg className="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
           </div>
         </div>
@@ -978,7 +990,7 @@ export default function AdminClassesModulePage() {
       <div className="flex items-center gap-3 border-b border-line pb-4 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0">
         <button
           onClick={() => setActiveTab("class_types")}
-          className={`px-6 py-3 rounded-2xl text-xs font-extrabold transition-all whitespace-nowrap ${
+          className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-all whitespace-nowrap ${
             activeTab === "class_types"
               ? "bg-accent text-white shadow-lg shadow-accent/25"
               : "text-fg-3 hover:text-fg hover:bg-surface"
@@ -990,7 +1002,7 @@ export default function AdminClassesModulePage() {
 
         <button
           onClick={() => setActiveTab("schedule")}
-          className={`px-6 py-3 rounded-2xl text-xs font-extrabold transition-all whitespace-nowrap ${
+          className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-all whitespace-nowrap ${
             activeTab === "schedule"
               ? "bg-accent text-white shadow-lg shadow-accent/25"
               : "text-fg-3 hover:text-fg hover:bg-surface"
@@ -1002,7 +1014,7 @@ export default function AdminClassesModulePage() {
 
         <button
           onClick={() => setActiveTab("sessions")}
-          className={`px-6 py-3 rounded-2xl text-xs font-extrabold transition-all whitespace-nowrap ${
+          className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-all whitespace-nowrap ${
             activeTab === "sessions"
               ? "bg-accent text-white shadow-lg shadow-accent/25"
               : "text-fg-3 hover:text-fg hover:bg-surface"
@@ -1014,7 +1026,7 @@ export default function AdminClassesModulePage() {
 
         <button
           onClick={() => setActiveTab("holidays")}
-          className={`px-6 py-3 rounded-2xl text-xs font-extrabold transition-all whitespace-nowrap flex items-center ${
+          className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-all whitespace-nowrap flex items-center ${
             activeTab === "holidays"
               ? "bg-red-600 text-white shadow-lg shadow-red-600/25"
               : "text-fg-3 hover:text-fg hover:bg-surface"
@@ -1164,7 +1176,7 @@ export default function AdminClassesModulePage() {
                     <button
                       key={v}
                       onClick={() => setCalendarView(v)}
-                      className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-bold uppercase transition-all ${
+                      className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] font-bold uppercase transition-all ${
                         calendarView === v
                           ? "bg-accent text-white shadow-xs"
                           : "text-fg-3 hover:text-fg"
@@ -1178,7 +1190,7 @@ export default function AdminClassesModulePage() {
                 {hasPerm("classes.create") && (
                   <button
                     onClick={() => setShowScheduleModal(true)}
-                    className="px-3.5 sm:px-5 py-2.5 bg-accent text-white rounded-xl text-xs font-bold hover:bg-accent-2 shadow-xs"
+                    className="px-3 sm:px-4 py-2 bg-accent text-white rounded-lg text-[11px] font-bold hover:bg-accent-2 shadow-xs"
                   >
                     + Add Session
                   </button>
@@ -1293,7 +1305,7 @@ export default function AdminClassesModulePage() {
           </div>
 
           {/* ── DESKTOP WEEKLY TIME GRID (lg+ only; mobile uses the day list above) ── */}
-          <div className={`${calendarView === "week" ? "hidden lg:block" : "hidden"} bg-surface rounded-xl border border-line shadow-md overflow-auto lg:max-h-[calc(100vh-330px)]`}>
+          <div className={`${calendarView === "week" ? "hidden lg:block" : "hidden"} bg-surface rounded-xl border border-line shadow-md overflow-x-auto`}>
             <div className="min-w-[900px]">
               {/* Day Columns Header Row */}
               <div className="grid grid-cols-[52px_repeat(7,1fr)] border-b border-line bg-surface-2 text-center sticky top-0 z-10">
@@ -1323,7 +1335,7 @@ export default function AdminClassesModulePage() {
 
               {/* Time Slot Rows */}
               <div className="divide-y divide-line">
-                {TIME_SLOTS.map((slot) => {
+                {boardSlots.map((slot) => {
                   const displayTimeLabel = formatSlotHour(slot);
                   const slotHourPrefix = slot.substring(0, 2);
 
