@@ -66,25 +66,26 @@ export default function CreateClassPage() {
       return;
     }
 
-    const { data: insertData, error: insertError } = await supabase
-      .from("classes")
-      .insert({
-        title,
-        instructor,
-        class_date: classDate,
-        class_time: classTime,
-        max_capacity: capacity,
-      })
-      .select();
-
-    if (insertError) {
-      setError(insertError.message);
-      setLoading(false);
-      return;
-    }
-
-    if (!insertData || insertData.length === 0) {
-      setError("Class was not created. No data returned from database.");
+    try {
+      const res = await fetch("/api/admin/classes/schedule", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessions: [{
+          title: title.trim(),
+          instructor: instructor.trim(),
+          class_date: classDate,
+          class_time: classTime,
+          max_capacity: capacity,
+        }] }),
+      });
+      const result = await res.json();
+      if (!res.ok || !result.success) {
+        setError(result.error || "Class could not be created.");
+        setLoading(false);
+        return;
+      }
+    } catch {
+      setError("Could not reach the scheduling service.");
       setLoading(false);
       return;
     }
