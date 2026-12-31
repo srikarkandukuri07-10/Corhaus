@@ -14,24 +14,54 @@ export interface BranchLocation {
  * The server derives everything (never trusts client state); switching
  * reloads the page so no stale branch data can linger in any cache.
  */
+// Module cache: layout + every page hook mount used to fire its own
+// /api/location/active request on each navigation. One shared fetch per
+// 5 minutes (branch switches reload the page, which resets everything).
+interface LocCache {
+  activeLocationId: string | null;
+  locations: BranchLocation[];
+  at: number;
+}
+let locCache: LocCache | null = null;
+let locInflight: Promise<LocCache | null> | null = null;
+
+async function loadActiveLocation(force = false): Promise<LocCache | null> {
+  if (!force && locCache && Date.now() - locCache.at < 5 * 60_000) return locCache;
+  if (locInflight && !force) return locInflight;
+  locInflight = (async () => {
+    try {
+      const res = await fetch("/api/location/active", { cache: "no-store" });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json) {
+        locCache = {
+          activeLocationId: json.activeLocationId || null,
+          locations: Array.isArray(json.locations) ? json.locations : [],
+          at: Date.now(),
+        };
+        return locCache;
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      locInflight = null;
+    }
+  })();
+  return locInflight;
+}
+
 export function useActiveLocation() {
   const [activeLocationId, setActiveLocationId] = useState<string | null>(null);
   const [locations, setLocations] = useState<BranchLocation[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const refresh = useCallback(async () => {
-    try {
-      const res = await fetch("/api/location/active", { cache: "no-store" });
-      const json = await res.json().catch(() => null);
-      if (res.ok && json) {
-        setActiveLocationId(json.activeLocationId || null);
-        setLocations(Array.isArray(json.locations) ? json.locations : []);
-      }
-    } catch {
-      // keep previous state; pages still fail closed via RLS
-    } finally {
-      setLoading(false);
+  const refresh = useCallback(async (force = false) => {
+    const data = await loadActiveLocation(force);
+    if (data) {
+      setActiveLocationId(data.activeLocationId);
+      setLocations(data.locations);
     }
+    setLoading(false);
   }, []);
 
   useEffect(() => {

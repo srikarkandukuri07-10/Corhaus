@@ -10,6 +10,27 @@ interface LogoProps {
   logoUrl?: string | null;
 }
 
+// Shared logo fetch: every Logo mount used to fire its own
+// /api/admin/settings/business-profile request. One shared promise + 5-min TTL.
+let logoCache: { url: string | null; at: number } | null = null;
+let logoInflight: Promise<string | null> | null = null;
+
+function loadBusinessLogo(): Promise<string | null> {
+  if (logoCache && Date.now() - logoCache.at < 5 * 60_000) return Promise.resolve(logoCache.url);
+  if (logoInflight) return logoInflight;
+  logoInflight = fetch("/api/admin/settings/business-profile", { cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((j) => {
+      logoCache = { url: j?.profile?.logo_url || null, at: Date.now() };
+      return logoCache.url;
+    })
+    .catch(() => null)
+    .finally(() => {
+      logoInflight = null;
+    });
+  return logoInflight;
+}
+
 export default function Logo({
   href,
   variant = "white",
@@ -23,12 +44,9 @@ export default function Logo({
   useEffect(() => {
     if (logoUrlProp !== undefined) return;
     let cancelled = false;
-    fetch("/api/admin/settings/business-profile", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => {
-        if (!cancelled && j?.profile?.logo_url) setFetchedLogoUrl(j.profile.logo_url);
-      })
-      .catch(() => {});
+    loadBusinessLogo().then((url) => {
+      if (!cancelled && url) setFetchedLogoUrl(url);
+    });
     return () => {
       cancelled = true;
     };

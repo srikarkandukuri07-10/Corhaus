@@ -100,13 +100,16 @@ export default function AdminDashboard() {
       const todayStr = getTodayIstString();
       let bMap: Record<string, number> = {};
 
+      // Shared session + KPI fetch kicked off concurrently with classes fetch
+      const { data: { session } } = await supabase.auth.getSession();
+      const headers: Record<string, string> = {};
+      if (session?.access_token) headers["Authorization"] = `Bearer ${session.access_token}`;
+      const dashboardP = fetch("/api/admin/dashboard", { headers, cache: "no-store" }).catch(() => null);
+
       // 1. Fetch Classes (for schedule) - try service-role API first for consistency
       let classData: any[] | null = null;
       let classError: any = null;
       try {
-        const { data: { session } } = await supabase.auth.getSession();
-        const headers: Record<string, string> = {};
-        if (session?.access_token) headers["Authorization"] = `Bearer ${session.access_token}`;
         const apiRes = await fetch("/api/admin/classes/data", { headers, cache: "no-store" });
         if (apiRes.ok) {
           const json = await apiRes.json();
@@ -144,10 +147,8 @@ export default function AdminDashboard() {
       let revTotal = 0;
       let checkInsCount = 0;
       try {
-        const { data: { session } } = await supabase.auth.getSession();
-        const headers: Record<string, string> = {};
-        if (session?.access_token) headers["Authorization"] = `Bearer ${session.access_token}`;
-        const res = await fetch("/api/admin/dashboard", { headers, cache: "no-store" });
+        const res = await dashboardP;
+        if (!res) throw new Error("dashboard API failed");
         if (res.ok) {
           const json = await res.json();
           membersCount = json.totalMembers ?? 0;

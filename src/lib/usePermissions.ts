@@ -45,7 +45,7 @@ export function invalidatePermissionsCache() {
   permCache = null;
 }
 
-async function loadPermissions(force = false): Promise<PermCache | null> {
+export async function loadPermissions(force = false): Promise<PermCache | null> {
   if (!force && permCache && Date.now() - permCache.at < PERM_TTL_MS) return permCache;
   if (permInflight && !force) return permInflight;
   permInflight = (async () => {

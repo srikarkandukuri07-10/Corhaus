@@ -9,7 +9,7 @@ import LocationSwitcher from "@/components/location-switcher";
 import ThemeToggle from "@/components/theme-toggle";
 import PushPermissionBanner from "@/components/push-permission-banner";
 import PwaInstallPrompt from "@/components/pwa-install-prompt";
-import { PERMISSIONS_REFRESH_EVENT } from "@/lib/usePermissions";
+import { PERMISSIONS_REFRESH_EVENT, loadPermissions, invalidatePermissionsCache } from "@/lib/usePermissions";
 
 export default function AdminLayout({
   children,
@@ -55,11 +55,23 @@ export default function AdminLayout({
   useEffect(() => {
     async function checkAuth() {
       try {
-        // Determine permissions and staff role directly from RBAC API
-        const permRes = await fetch("/api/admin/my-permissions");
-        const permData = await permRes.json();
+        // Permissions + staff profile in parallel (shared cache dedupes the
+        // per-page usePermissions fetches; profile no longer blocks render).
+        const [permData, staffProf] = await Promise.all([
+          loadPermissions(),
+          (async () => {
+            try {
+              const profRes = await fetch(`/api/admin/my-profile?t=${Date.now()}`, { cache: "no-store", headers: { "Cache-Control": "no-cache" } as any });
+              if (profRes.ok) {
+                const pj = await profRes.json();
+                return pj.staff || null;
+              }
+            } catch {}
+            return null;
+          })(),
+        ]);
 
-        if (permRes.ok && permData.role) {
+        if (permData?.role) {
           const resolvedRole = permData.role;
           if (resolvedRole === "Guest") {
             router.push("/auth/login");
@@ -97,15 +109,8 @@ export default function AdminLayout({
             setLoading(false);
             return;
           }
+          if (staffProf) setStaffProfile(staffProf);
           setLoading(false);
-          // Fetch actual staff profile for dynamic header (name/role/initial)
-          try {
-            const profRes = await fetch(`/api/admin/my-profile?t=${Date.now()}`, { cache: "no-store", headers: { "Cache-Control": "no-cache" } as any });
-            if (profRes.ok) {
-              const pj = await profRes.json();
-              if (pj.staff) setStaffProfile(pj.staff);
-            }
-          } catch {}
         } else {
           router.push("/auth/login");
         }
@@ -141,14 +146,10 @@ export default function AdminLayout({
   useEffect(() => {
     async function refreshPermissions() {
       try {
-        const permRes = await fetch("/api/admin/my-permissions");
-        const permData = await permRes.json();
-        if (permRes.ok) {
-          if (permData.role) setRole(permData.role);
-          if (Array.isArray(permData.permissions)) {
-            setPermissions(permData.permissions);
-          }
-        }
+        invalidatePermissionsCache();
+        const permData = await loadPermissions(true);
+        if (permData?.role) setRole(permData.role);
+        if (permData?.permissions) setPermissions(permData.permissions);
       } catch (_) {}
     }
     async function refreshProfile() {
