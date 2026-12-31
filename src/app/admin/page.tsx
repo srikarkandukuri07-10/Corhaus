@@ -110,7 +110,7 @@ export default function AdminDashboard() {
       let classData: any[] | null = null;
       let classError: any = null;
       try {
-        const apiRes = await fetch("/api/admin/classes/data", { headers, cache: "no-store" });
+        const apiRes = await fetch("/api/admin/classes/data?dashboard=1", { headers, cache: "no-store" });
         if (apiRes.ok) {
           const json = await apiRes.json();
           classData = json.sessions || json.data || [];
@@ -124,14 +124,9 @@ export default function AdminDashboard() {
         } else {
           throw new Error("API failed");
         }
-      } catch {
-        const res = await supabase.from("classes").select("*").order("class_date", { ascending: true }).order("class_time", { ascending: true });
-        classData = res.data;
-        classError = res.error;
-      }
-
-      if (classError) {
-        console.error("Failed to load classes:", classError);
+      } catch (error) {
+        // Avoid running a full-table scan when the API or database is degraded.
+        console.error("Dashboard classes API failed:", error);
       }
 
       let upcomingClasses: ClassData[] = [];
@@ -161,57 +156,9 @@ export default function AdminDashboard() {
         } else {
           throw new Error("dashboard API failed");
         }
-      } catch {
-        // Fallback to direct queries if API fails
-        const { data: allBookings } = await supabase.from("bookings").select("class_id").not("booking_status", "eq", "cancelled");
-        if (allBookings) {
-          allBookings.forEach((b) => { bMap[b.class_id] = (bMap[b.class_id] || 0) + 1; });
-        }
-        const { count } = await supabase.from("approved_members").select("*", { count: "exact", head: true });
-        membersCount = count || 0;
-        const istNow = new Date(new Date().getTime() + IST_OFFSET_MS - (-new Date().getTimezoneOffset() * 60 * 1000));
-        const firstOfMonthIso = `${istNow.getFullYear()}-${String(istNow.getMonth() + 1).padStart(2, "0")}-01T00:00:00.000+05:30`;
-        const { data: monthlyInvoices } = await supabase.from("invoices").select("amount_paid, grand_total, payment_status, created_at").gte("created_at", firstOfMonthIso);
-        if (monthlyInvoices) {
-          revTotal = monthlyInvoices.reduce((sum, inv) => {
-            if (inv.created_at && new Date(inv.created_at).getTime() < new Date("2026-11-01T00:00:00+05:30").getTime()) return sum;
-            const status = (inv.payment_status || "").toLowerCase();
-            if (status === "paid" || status === "completed") {
-              const paid = inv.amount_paid != null && Number(inv.amount_paid) > 0 ? Number(inv.amount_paid) : Number(inv.grand_total || 0);
-              return sum + paid;
-            }
-            return sum;
-          }, 0);
-        }
-        const { data: checkInsData } = await supabase.from("attendance").select("id, attendance_status, scanned_at, created_at");
-        if (checkInsData) {
-          checkInsCount = checkInsData.filter((a: any) => {
-            const status = (a.attendance_status || "").toLowerCase();
-            const isAttended = status === "attended" || status === "present";
-            if (!isAttended) return false;
-            const dt = a.scanned_at || a.created_at;
-            if (!dt) return false;
-            return dt.startsWith(todayStr);
-          }).length;
-        }
-      }
-
-      // Ensure bMap has counts from API if not set
-      if (Object.keys(bMap).length === 0) {
-        try {
-          const { data: { session } } = await supabase.auth.getSession();
-          const headers: Record<string, string> = {};
-          if (session?.access_token) headers["Authorization"] = `Bearer ${session.access_token}`;
-          const bksRes = await fetch("/api/admin/bookings", { headers, cache: "no-store" });
-          if (bksRes.ok) {
-            const bksJson = await bksRes.json();
-            (bksJson.bookings || []).forEach((b: any) => {
-              if (b.class_id && b.booking_status !== "cancelled") {
-                bMap[b.class_id] = (bMap[b.class_id] || 0) + 1;
-              }
-            });
-          }
-        } catch {}
+      } catch (error) {
+        // Do not amplify a database outage with unbounded fallback queries.
+        console.error("Dashboard KPI API failed:", error);
       }
 
       startTransition(() => {
