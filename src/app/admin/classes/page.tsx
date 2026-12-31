@@ -894,7 +894,7 @@ export default function AdminClassesModulePage() {
       {/* Top Banner Header */}
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 min-w-0 overflow-hidden">
         <div className="min-w-0">
-          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-fg tracking-tight break-words leading-tight">
+          <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-fg tracking-tight break-words leading-tight">
             Classes &amp; Studio <span className="text-accent">Management</span>
           </h1>
           <p className="text-sm text-fg-3 mt-1.5 font-medium break-words">
@@ -933,42 +933,42 @@ export default function AdminClassesModulePage() {
 
       {/* 4 REAL-TIME KPI SUMMARY CARDS — 2-col compact on mobile */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
-        <div className="bg-surface rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-line shadow-xs hover:shadow-md transition-all flex items-center justify-between gap-2 min-w-0 overflow-hidden">
+        <div className="bg-surface rounded-xl p-3 sm:p-4 border border-line shadow-xs flex items-center justify-between gap-2 min-w-0 overflow-hidden">
           <div className="min-w-0">
             <p className="text-[10px] sm:text-xs font-bold text-fg-4 uppercase tracking-wider break-words leading-tight">Active Class Types</p>
-            <p className="text-2xl sm:text-3xl font-black text-fg mt-1 sm:mt-1.5">{loading ? "..." : kpiMetrics.activeClassTypes}</p>
+            <p className="text-xl sm:text-2xl font-black text-fg mt-0.5">{loading ? "..." : kpiMetrics.activeClassTypes}</p>
           </div>
-          <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-accent/10 text-accent flex items-center justify-center shadow-xs shrink-0">
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-accent/10 text-accent flex items-center justify-center shadow-xs shrink-0">
             <svg className="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h8m-8 6h16" /></svg>
           </div>
         </div>
 
-        <div className="bg-surface rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-line shadow-xs hover:shadow-md transition-all flex items-center justify-between gap-2 min-w-0 overflow-hidden">
+        <div className="bg-surface rounded-xl p-3 sm:p-4 border border-line shadow-xs flex items-center justify-between gap-2 min-w-0 overflow-hidden">
           <div className="min-w-0">
             <p className="text-[10px] sm:text-xs font-bold text-fg-4 uppercase tracking-wider break-words leading-tight">Today&apos;s Sessions</p>
-            <p className="text-2xl sm:text-3xl font-black text-fg mt-1 sm:mt-1.5">{loading ? "..." : kpiMetrics.todaySessionsCount}</p>
+            <p className="text-xl sm:text-2xl font-black text-fg mt-0.5">{loading ? "..." : kpiMetrics.todaySessionsCount}</p>
           </div>
-          <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-blue-50 text-blue-700 flex items-center justify-center shadow-xs shrink-0">
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shadow-xs shrink-0">
             <svg className="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
           </div>
         </div>
 
-        <div className="bg-surface rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-line shadow-xs hover:shadow-md transition-all flex items-center justify-between gap-2 min-w-0 overflow-hidden">
+        <div className="bg-surface rounded-xl p-3 sm:p-4 border border-line shadow-xs flex items-center justify-between gap-2 min-w-0 overflow-hidden">
           <div className="min-w-0">
             <p className="text-[10px] sm:text-xs font-bold text-fg-4 uppercase tracking-wider break-words leading-tight">Total Active Bookings</p>
-            <p className="text-2xl sm:text-3xl font-black text-fg mt-1 sm:mt-1.5">{loading ? "..." : kpiMetrics.totalActiveBookings}</p>
+            <p className="text-xl sm:text-2xl font-black text-fg mt-0.5">{loading ? "..." : kpiMetrics.totalActiveBookings}</p>
           </div>
-          <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-amber-50 text-amber-700 flex items-center justify-center shadow-xs shrink-0">
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shadow-xs shrink-0">
             <svg className="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>
           </div>
         </div>
 
-        <div className="bg-surface rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-line shadow-xs hover:shadow-md transition-all flex items-center justify-between gap-2 min-w-0 overflow-hidden">
+        <div className="bg-surface rounded-xl p-3 sm:p-4 border border-line shadow-xs flex items-center justify-between gap-2 min-w-0 overflow-hidden">
           <div className="min-w-0">
             <p className="text-[10px] sm:text-xs font-bold text-fg-4 uppercase tracking-wider break-words leading-tight">Attendance Rate</p>
-            <p className="text-2xl sm:text-3xl font-black text-fg mt-1 sm:mt-1.5">{loading ? "..." : `${kpiMetrics.avgAttendancePercent}%`}</p>
+            <p className="text-xl sm:text-2xl font-black text-fg mt-0.5">{loading ? "..." : `${kpiMetrics.avgAttendancePercent}%`}</p>
           </div>
-          <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center shadow-xs shrink-0">
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shadow-xs shrink-0">
             <svg className="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
           </div>
         </div>
@@ -1116,7 +1116,7 @@ export default function AdminClassesModulePage() {
       {activeTab === "schedule" && (
         <div className="space-y-6 animate-fade-in">
           {/* Calendar Toolbar Header */}
-          <div className="bg-surface rounded-3xl border border-line p-4 sm:p-5 shadow-xs space-y-4">
+          <div className="bg-surface rounded-xl border border-line px-3 py-2 shadow-xs space-y-2">
             {/* Row 1: navigation + range */}
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 min-w-0">
@@ -1293,23 +1293,23 @@ export default function AdminClassesModulePage() {
           </div>
 
           {/* ── DESKTOP WEEKLY TIME GRID (lg+ only; mobile uses the day list above) ── */}
-          <div className={`${calendarView === "week" ? "hidden lg:block" : "hidden"} bg-surface rounded-3xl border border-line shadow-md overflow-x-auto`}>
-            <div className="min-w-[950px]">
+          <div className={`${calendarView === "week" ? "hidden lg:block" : "hidden"} bg-surface rounded-xl border border-line shadow-md overflow-auto lg:max-h-[calc(100vh-330px)]`}>
+            <div className="min-w-[900px]">
               {/* Day Columns Header Row */}
-              <div className="grid grid-cols-[60px_repeat(7,1fr)] lg:grid-cols-[90px_repeat(7,1fr)] border-b border-line bg-surface-2 text-center sticky top-0 z-10">
-                <div className="p-4 text-xs font-bold text-fg-4 border-r border-line uppercase flex items-center justify-center">
+              <div className="grid grid-cols-[52px_repeat(7,1fr)] border-b border-line bg-surface-2 text-center sticky top-0 z-10">
+                <div className="px-1 py-2 text-[11px] font-bold text-fg-4 border-r border-line uppercase flex items-center justify-center">
                   Time
                 </div>
                 {currentWeekDays.map((day) => (
                   <div
                     key={day.isoDate}
-                    className={`p-3.5 border-r border-line last:border-r-0 flex flex-col items-center justify-center transition-colors ${
+                    className={`py-1.5 px-1 border-r border-line last:border-r-0 flex flex-col items-center justify-center transition-colors ${
                       day.isToday ? "bg-accent/10" : ""
                     }`}
                   >
-                    <span className="text-xs font-bold text-fg-3 uppercase">{day.dayName}</span>
+                    <span className="text-[10px] font-bold text-fg-3 uppercase leading-none">{day.dayName}</span>
                     <span
-                      className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-black mt-1 ${
+                      className={`w-7 h-7 rounded-full flex items-center justify-center text-[13px] font-black mt-0.5 ${
                         day.isToday
                           ? "bg-accent text-white shadow-md shadow-accent/30"
                           : "text-fg"
@@ -1328,9 +1328,9 @@ export default function AdminClassesModulePage() {
                   const slotHourPrefix = slot.substring(0, 2);
 
                   return (
-                    <div key={slot} className="grid grid-cols-[60px_repeat(7,1fr)] lg:grid-cols-[90px_repeat(7,1fr)] min-h-[95px]">
+                    <div key={slot} className="grid grid-cols-[52px_repeat(7,1fr)] h-[46px]">
                       {/* Left Time Column */}
-                      <div className="p-2 text-xs font-bold text-fg-4 border-r border-line bg-surface-2/60 text-center flex items-center justify-center">
+                      <div className="px-1 py-1 text-[11px] font-bold text-fg-4 border-r border-line bg-surface-2/60 text-center flex items-center justify-center">
                         {displayTimeLabel}
                       </div>
 
@@ -1350,21 +1350,28 @@ export default function AdminClassesModulePage() {
                                 setShowScheduleModal(true);
                               }
                             }}
-                            className={`p-2 border-r border-line last:border-r-0 relative group transition-colors hover:bg-surface-2 ${
+                            className={`p-1 border-r border-line last:border-r-0 relative group transition-colors hover:bg-surface-2 overflow-hidden ${
                               day.isToday ? "bg-accent/3" : ""
                             }`}
                           >
                             {matchedSessions.length === 0 ? (
-                              <div className="w-full h-full min-h-[75px] rounded-2xl flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                                <span className="text-[10px] font-bold text-accent bg-accent/10 px-2.5 py-1 rounded-lg">
+                              <div className="w-full h-full min-h-[38px] rounded-lg flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                                <span className="text-[9px] font-bold text-accent bg-accent/10 px-2 py-0.5 rounded-md">
                                   + Add {slot}
                                 </span>
                               </div>
                             ) : (
-                              <div className="space-y-2">
+                              <div className="space-y-1">
                                 {matchedSessions.map((s) => {
                                   const booked = sessionBookingCountMap[s.id] || 0;
                                   const isFull = booked >= s.max_capacity;
+                                  const endTime = s.end_time
+                                    ? s.end_time.slice(0, 5)
+                                    : (() => {
+                                        const [h, m] = s.class_time.split(":").map(Number);
+                                        const end = (h * 60 + (m || 0) + (s.duration_minutes || 60)) % 1440;
+                                        return `${String(Math.floor(end / 60)).padStart(2, "0")}:${String(end % 60).padStart(2, "0")}`;
+                                      })();
 
                                   return (
                                     <div
@@ -1373,7 +1380,7 @@ export default function AdminClassesModulePage() {
                                         e.stopPropagation();
                                         handleOpenSessionDetail(s);
                                       }}
-                                      className={`p-3 rounded-2xl text-white shadow-sm hover:scale-[1.02] transition-all cursor-pointer border border-white/20 ${
+                                      className={`px-2 py-1 rounded-lg text-white shadow-sm transition-all cursor-pointer border border-white/20 ${
                                         s.status === "cancelled"
                                           ? "bg-red-500/80 line-through opacity-80"
                                           : isFull
@@ -1381,23 +1388,21 @@ export default function AdminClassesModulePage() {
                                           : "bg-gradient-to-r from-accent to-accent-3"
                                       }`}
                                     >
-                                      <p className="font-extrabold text-xs leading-tight line-clamp-1">
+                                      <p className="font-bold text-[11px] leading-tight truncate">
                                         {s.title}
                                       </p>
-                                      <p className="text-[10px] text-white/80 mt-1 font-semibold">
-                                        {s.class_time} &bull; {s.instructor}
-                                      </p>
-                                      <div className="mt-1.5 flex items-center justify-between text-[9px]">
-                                        <span className="bg-surface/20 px-2 py-0.5 rounded-md font-bold">
-                                          {booked}/{s.max_capacity}
+                                      <div className="flex items-center justify-between gap-1 mt-0.5">
+                                        <span className="text-[10px] text-white/85 font-semibold leading-none">
+                                          {s.class_time.slice(0, 5)} - {endTime}
                                         </span>
-                                        {s.status === "cancelled" ? (
-                                          <span className="font-bold text-red-200">CANCELLED</span>
-                                        ) : isFull ? (
-                                          <span className="font-bold text-amber-300">FULL</span>
-                                        ) : (
-                                          <span className="font-bold text-emerald-300">OPEN</span>
-                                        )}
+                                        <span className="text-[10px] font-bold leading-none">
+                                          {booked}/{s.max_capacity}
+                                          {s.status === "cancelled" ? (
+                                            <span className="font-bold text-red-200"> · CANCELLED</span>
+                                          ) : isFull ? (
+                                            <span className="font-bold text-amber-300"> · FULL</span>
+                                          ) : null}
+                                        </span>
                                       </div>
                                     </div>
                                   );
