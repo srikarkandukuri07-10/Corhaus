@@ -122,6 +122,24 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "One or more classes already exist. Refresh the schedule before retrying." }, { status: 409 });
     }
 
+    // Location-wide burst brake: a mistaken recurring configuration cannot
+    // generate hundreds of classes through repeated requests in a few minutes.
+    // This is a safety limit, not a substitute for transactional DB idempotency.
+    const threeMinutesAgo = new Date(Date.now() - 3 * 60_000).toISOString();
+    const { count: recentCount, error: countError } = await serviceClient.from("classes")
+      .select("id", { count: "exact", head: true })
+      .eq("location_id", locationId)
+      .gte("created_at", threeMinutesAgo);
+    if (countError) {
+      console.error("Schedule burst check failed:", countError);
+      return NextResponse.json({ error: "Unable to verify scheduling limits." }, { status: 503 });
+    }
+    if ((recentCount ?? 0) + inserts.length > 30) {
+      return NextResponse.json({
+        error: "Scheduling limit reached: at most 30 classes per branch in 3 minutes. Try again later.",
+      }, { status: 429 });
+    }
+
     const { data, error } = await serviceClient.from("classes").insert(inserts).select();
     if (error) {
       console.error("Schedule insert failed:", error);
