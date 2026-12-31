@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDate } from "@/lib/date-utils";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 
@@ -195,7 +196,7 @@ export default function MyProfilePage() {
 
   const isTrainer = (profile?.role || form.role) === "Trainer";
   const displayRole = profile?.role || form.role || "Staff";
-  const joinDateLabel = profile?.joining_date ? new Date(profile.joining_date).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
+  const joinDateLabel = profile?.joining_date ? formatDate(profile.joining_date) : "—";
   const staffIdShort = profile?.id ? profile.id.slice(0, 8).toUpperCase() : "—";
 
   return (

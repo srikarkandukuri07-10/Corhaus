@@ -1,5 +1,6 @@
 "use client";
 
+import { formatTime } from "@/lib/date-utils";
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useLockBody } from "@/lib/useLockBody";
 import { createClient } from "@/lib/supabase/client";
@@ -430,7 +431,7 @@ export default function DeveloperSupportDashboard() {
 
                     <div className="text-[10px] text-fg-4 font-semibold text-right pt-0.5">
                       {t.last_message_at
-                        ? new Date(t.last_message_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })
+                        ? formatTime(t.last_message_at)
                         : ""}
                     </div>
 
@@ -521,7 +522,7 @@ export default function DeveloperSupportDashboard() {
                         <div className="flex items-center gap-2 text-[10px] text-fg-4 font-bold px-1">
                           <span>{isDeveloper ? "Developer (Srikar)" : "Corhaus Client"}</span>
                           <span>&bull;</span>
-                          <span>{new Date(m.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</span>
+                          <span>{formatTime(m.created_at)}</span>
                         </div>
 
                         <div

@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDate as utilFormatDate, formatDateTime as utilFormatDateTime } from "@/lib/date-utils";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLockBody } from "@/lib/useLockBody";
 import { useRouter } from "next/navigation";
@@ -56,14 +57,14 @@ function fmtDate(v: string | null | undefined): string {
   if (!v) return "-";
   const d = new Date(v);
   if (isNaN(d.getTime())) return "-";
-  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+  return utilFormatDate(d);
 }
 
 function fmtDateTime(v: string | null | undefined): string {
   if (!v) return "-";
   const d = new Date(v);
   if (isNaN(d.getTime())) return "-";
-  return d.toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  return utilFormatDateTime(d);
 }
 
 function toDateTimeLocal(v: string | null | undefined): string {

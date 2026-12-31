@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDateTime, formatTime } from "@/lib/date-utils";
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useLockBody } from "@/lib/useLockBody";
 import { createClient } from "@/lib/supabase/client";
@@ -446,7 +447,7 @@ export default function SupportCenterPage() {
                       </span>
                       <span className="truncate">
                         {t.last_message_at
-                          ? new Date(t.last_message_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })
+                          ? formatTime(t.last_message_at)
                           : ""}
                       </span>
                     </div>
@@ -490,7 +491,7 @@ export default function SupportCenterPage() {
                 </div>
 
                 <div className="text-[11px] text-fg-4 font-semibold sm:text-right shrink-0">
-                  Created {new Date(selectedTicket.created_at).toLocaleDateString("en-IN", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+                  Created {formatDateTime(selectedTicket.created_at)}
                 </div>
               </div>
 
@@ -545,7 +546,7 @@ export default function SupportCenterPage() {
                         <div className="flex items-center gap-2 text-[10px] text-fg-4 font-bold px-1">
                           <span>{isClient ? "Corhaus Team" : "Developer (Srikar)"}</span>
                           <span>&bull;</span>
-                          <span>{new Date(m.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</span>
+                          <span>{formatTime(m.created_at)}</span>
                         </div>
 
                         <div

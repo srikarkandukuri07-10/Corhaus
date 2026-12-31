@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDate } from "@/lib/date-utils";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useLockBody } from "@/lib/useLockBody";
 import { createClient } from "@/lib/supabase/client";
@@ -710,11 +711,11 @@ export default function DiscountsPage() {
                       </div>
                       <p className="text-fg-3 font-medium break-words">{disc.reason}</p>
                       <p className="text-[10px] text-fg-4 break-words">
-                        Created by {disc.created_by} on {new Date(disc.created_at).toLocaleDateString("en-IN")}
+                        Created by {disc.created_by} on {formatDate(disc.created_at)}
                       </p>
                       {disc.used_at && (
                         <p className="text-[10px] text-emerald-500 font-bold break-words">
-                          Used on {new Date(disc.used_at).toLocaleDateString("en-IN")}
+                          Used on {formatDate(disc.used_at)}
                         </p>
                       )}
                     </div>

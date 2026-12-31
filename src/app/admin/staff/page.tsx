@@ -1,5 +1,7 @@
 "use client";
 
+import { formatYmdLocal } from "@/lib/businessDates";
+import { formatDate } from "@/lib/date-utils";
 import { useEffect, useState, useMemo, useCallback } from "react";
 import Modal from "@/components/modal";
 import ResetCodeButton from "@/components/admin/reset-code-button";
@@ -95,7 +97,7 @@ export default function StaffPage() {
     location: "Main Studio",
     location_id: "" as string,
     location_ids: [] as string[],
-    joining_date: new Date().toISOString().split("T")[0],
+    joining_date: formatYmdLocal(new Date()),
     employment_status: "Active" as "Active" | "Inactive",
     // Trainer Details
     specialization: "",
@@ -189,7 +191,7 @@ export default function StaffPage() {
       location: "Main Studio",
       location_id: "",
       location_ids: [] as string[],
-      joining_date: new Date().toISOString().split("T")[0],
+      joining_date: formatYmdLocal(new Date()),
       employment_status: "Active",
       specialization: "Reformer Pilates",
       experience_years: 3,
@@ -231,7 +233,7 @@ export default function StaffPage() {
       location_ids: Array.isArray(staff.branch_ids)
         ? staff.branch_ids.filter((b) => b && b !== staff.location_id)
         : [],
-      joining_date: staff.joining_date || new Date().toISOString().split("T")[0],
+      joining_date: staff.joining_date || formatYmdLocal(new Date()),
       employment_status: staff.employment_status || "Active",
       specialization: staff.specialization || "",
       experience_years: staff.experience_years || 0,
@@ -631,7 +633,7 @@ export default function StaffPage() {
                         </span>
                       </td>
                       <td className="py-4 px-4 text-fg-3">
-                        {staff.joining_date ? new Date(staff.joining_date).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—"}
+                        {staff.joining_date ? formatDate(staff.joining_date) : "—"}
                       </td>
                       <td className="py-4 px-5 text-right">
                         <div className="flex items-center justify-end gap-1.5">
@@ -1294,7 +1296,7 @@ export default function StaffPage() {
                     <div className="min-w-0">
                       <span className="text-[10px] text-fg-4 block font-semibold">Date of Joining</span>
                       <span className="font-bold text-fg break-words">
-                        {selectedStaffProfile.joining_date ? new Date(selectedStaffProfile.joining_date).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "N/A"}
+                        {selectedStaffProfile.joining_date ? formatDate(selectedStaffProfile.joining_date) : "N/A"}
                       </span>
                     </div>
                   </div>
@@ -1367,7 +1369,7 @@ export default function StaffPage() {
                     <div>
                       <span className="text-[10px] text-fg-4 block font-semibold">Date of Birth</span>
                       <span className="font-bold text-fg">
-                        {selectedStaffProfile.date_of_birth ? new Date(selectedStaffProfile.date_of_birth).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "N/A"}
+                        {selectedStaffProfile.date_of_birth ? formatDate(selectedStaffProfile.date_of_birth) : "N/A"}
                       </span>
                     </div>
                     <div>

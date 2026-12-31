@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDate, formatTime } from "@/lib/date-utils";
 import { useEffect, useState, useRef, useCallback, useMemo, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -51,17 +52,7 @@ interface ActiveContact {
 
 function formatMessageTime(isoStr: string | null | undefined): string {
   if (!isoStr) return "";
-  try {
-    const d = new Date(isoStr);
-    return new Intl.DateTimeFormat("en-IN", {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-      timeZone: "Asia/Kolkata",
-    }).format(d);
-  } catch {
-    return "";
-  }
+  return formatTime(isoStr);
 }
 
 function formatConversationTime(isoStr: string | null | undefined): string {
@@ -77,16 +68,7 @@ function formatConversationTime(isoStr: string | null | undefined): string {
     if (diffDays === 0) {
       return formatMessageTime(isoStr);
     }
-    if (diffDays === 1) {
-      return "Yesterday";
-    }
-    if (diffDays < 7) {
-      return new Intl.DateTimeFormat("en-IN", { weekday: "short" }).format(d);
-    }
-    return new Intl.DateTimeFormat("en-IN", {
-      day: "2-digit",
-      month: "short",
-    }).format(d);
+    return formatDate(d);
   } catch {
     return "";
   }
@@ -104,14 +86,7 @@ function formatDateHeader(isoStr: string | null | undefined): string {
     if (diffDays === 0) return "TODAY";
     if (diffDays === 1) return "YESTERDAY";
 
-    return new Intl.DateTimeFormat("en-IN", {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-      timeZone: "Asia/Kolkata",
-    })
-      .format(d)
-      .toUpperCase();
+    return formatDate(d);
   } catch {
     return "";
   }

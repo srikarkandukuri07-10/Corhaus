@@ -1,5 +1,6 @@
 "use client";
 
+import { formatYmdLocal } from "@/lib/businessDates";
 import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { useLockBody } from "@/lib/useLockBody";
 import { createClient } from "@/lib/supabase/client";
@@ -304,7 +305,7 @@ export default function TrialMembersPage() {
 
   // Set initial form date to today
   useEffect(() => {
-    const today = new Date().toISOString().split("T")[0];
+    const today = formatYmdLocal(new Date());
     setFormDate(today);
   }, []);
 
@@ -367,7 +368,7 @@ export default function TrialMembersPage() {
     setFormName("");
     setFormPhone("");
     setFormEmail("");
-    const today = new Date().toISOString().split("T")[0];
+    const today = formatYmdLocal(new Date());
     setFormDate(today);
     setFormTime("09:00");
     setFormClassName("");

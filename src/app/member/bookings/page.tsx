@@ -410,7 +410,7 @@ export default function BookingsPage() {
                         </span>
                         {booking.cancelled_at && (
                           <span className="text-[10px] text-fg-5 mt-1 break-words">
-                            on {new Date(booking.cancelled_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+                            on {formatDate(booking.cancelled_at)}
                           </span>
                         )}
                       </div>

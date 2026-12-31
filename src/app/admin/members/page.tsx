@@ -1872,7 +1872,7 @@ function MembersPageContent() {
                             </span>
                           </div>
                           <span className="text-text-secondary/60 font-mono text-[11px] flex-shrink-0">
-                            {new Date(log.scanned_at).toLocaleDateString("en-IN")}
+                            {formatDate(log.scanned_at)}
                           </span>
                         </div>
                       ))}

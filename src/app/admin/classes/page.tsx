@@ -249,8 +249,8 @@ export default function AdminClassesModulePage() {
 
   const weekHeaderDateRange = useMemo(() => {
     if (currentWeekDays.length === 0) return "";
-    const start = currentWeekDays[0].fullDate.toLocaleDateString("en-IN", { month: "short", day: "numeric" });
-    const end = currentWeekDays[6].fullDate.toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" });
+    const start = formatDate(currentWeekDays[0].isoDate);
+    const end = formatDate(currentWeekDays[6].isoDate);
     return `${start} – ${end}`;
   }, [currentWeekDays]);
 
@@ -276,7 +276,7 @@ export default function AdminClassesModulePage() {
 
   const mobileDayLabel = useMemo(() => {
     if (!mobileSelectedDay) return "";
-    return mobileSelectedDay.fullDate.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+    return `${mobileSelectedDay.dayName} ${formatDate(mobileSelectedDay.isoDate)}`;
   }, [mobileSelectedDay]);
 
   // ─── MONTH VIEW GRID ───────────────────────────────────────────────────────
@@ -299,7 +299,7 @@ export default function AdminClassesModulePage() {
       cells.push({ isoDate: iso, dayNum: d, inMonth: true, isToday: iso === todayIso });
     }
     while (cells.length % 7 !== 0) cells.push({ isoDate: "", dayNum: 0, inMonth: false, isToday: false });
-    return { cells, label: base.toLocaleDateString("en-IN", { month: "long", year: "numeric" }) };
+    return { cells, label: formatDate(`${year}-${String(month + 1).padStart(2, "0")}-01`) };
   }, [monthOffset]);
 
   const monthSessionCountMap = useMemo(() => {
@@ -1407,7 +1407,7 @@ export default function AdminClassesModulePage() {
                                       </p>
                                       <div className="flex items-center justify-between gap-1 mt-0.5">
                                         <span className="text-[10px] text-white/85 font-semibold leading-none">
-                                          {s.class_time.slice(0, 5)} - {endTime}
+                                          {formatTime(s.class_time)} - {formatTime(endTime)}
                                         </span>
                                         <span className="text-[10px] font-bold leading-none">
                                           {booked}/{s.max_capacity}

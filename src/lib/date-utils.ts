@@ -51,7 +51,7 @@ export function formatTime(t: string | Date | null | undefined): string {
       if (timeMatch) {
         const [_, hStr, mStr] = timeMatch;
         const h = parseInt(hStr, 10);
-        const ampm = h >= 12 ? "pm" : "am";
+        const ampm = h >= 12 ? "PM" : "AM";
         const h12 = h % 12 || 12;
         const h2 = String(h12).padStart(2, "0");
         return `${h2}:${mStr} ${ampm}`;
@@ -61,7 +61,7 @@ export function formatTime(t: string | Date | null | undefined): string {
         const [tp, ap] = trimmed.split(/\s+/);
         const [hStr, mStr] = tp.split(":");
         const h2 = String(parseInt(hStr, 10)).padStart(2, "0");
-        return `${h2}:${mStr} ${ap.toLowerCase()}`;
+        return `${h2}:${mStr} ${ap.toUpperCase()}`;
       }
     }
     const dt = typeof t === "string" ? new Date(t) : t;
@@ -76,7 +76,7 @@ export function formatTime(t: string | Date | null | undefined): string {
 
     const hour = parts.find((p) => p.type === "hour")?.value.padStart(2, "0");
     const minute = parts.find((p) => p.type === "minute")?.value.padStart(2, "0");
-    const dayPeriod = parts.find((p) => p.type === "dayPeriod")?.value.toLowerCase();
+    const dayPeriod = parts.find((p) => p.type === "dayPeriod")?.value;
 
     if (hour && minute && dayPeriod) {
       return `${hour}:${minute} ${dayPeriod}`;

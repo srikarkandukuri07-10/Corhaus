@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDate, formatTime } from "@/lib/date-utils";
 import { useEffect, useState, useCallback, useMemo, useTransition } from "react";
 import { useActiveLocation } from "@/lib/useActiveLocation";
 import { formatYmdLocal, parseYmdLocal, generateRecurringDates } from "@/lib/businessDates";
@@ -310,8 +311,8 @@ export default function PtSchedulerPage() {
 
   const weekHeaderDateRange = useMemo(() => {
     if (currentWeekDays.length === 0) return "";
-    const start = currentWeekDays[0].fullDate.toLocaleDateString("en-IN", { month: "short", day: "numeric" });
-    const end = currentWeekDays[6].fullDate.toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" });
+    const start = formatDate(currentWeekDays[0].isoDate);
+    const end = formatDate(currentWeekDays[6].isoDate);
     return `${start} – ${end}`;
   }, [currentWeekDays]);
 
@@ -346,7 +347,7 @@ export default function PtSchedulerPage() {
       if (s.session_date !== dateStr) continue;
       if (overlaps(toMinutes(s.session_time), s.duration_minutes || 60, minutes, duration)) {
         const m = members.find((mm) => mm.id === s.member_id);
-        return `${trainer} already has a session at ${s.session_time.substring(0, 5)} with ${m?.full_name || "another member"} on this date.`;
+        return `${trainer} already has a session at ${formatTime(s.session_time)} with ${m?.full_name || "another member"} on this date.`;
       }
     }
     return null;
@@ -750,7 +751,7 @@ export default function PtSchedulerPage() {
                                   className={`p-2.5 rounded-2xl text-[10px] font-extrabold shadow-sm border cursor-pointer hover:scale-[1.02] transition-transform ${statusColor}`}
                                 >
                                   <p className="line-clamp-1">{s.approved_members?.full_name || "Member"}</p>
-                                  <p className="opacity-75 mt-0.5">{s.session_time.substring(0, 5)} ({s.duration_minutes}m)</p>
+                                  <p className="opacity-75 mt-0.5">{formatTime(s.session_time)} ({s.duration_minutes}m)</p>
                                 </div>
                               );
                             })}
@@ -921,7 +922,7 @@ export default function PtSchedulerPage() {
             <div className="bg-surface-2 p-4 rounded-2xl border border-line text-xs space-y-1.5">
               <p className="font-extrabold text-base text-fg">{selectedSession.approved_members?.full_name || "Member"}</p>
               <p className="text-fg-2 font-semibold">Trainer: {selectedSession.trainer_name}</p>
-              <p className="text-fg-2 font-semibold">Date &amp; Time: {selectedSession.session_date} @ {selectedSession.session_time.substring(0, 5)} ({selectedSession.duration_minutes} mins)</p>
+              <p className="text-fg-2 font-semibold">Date &amp; Time: {formatDate(selectedSession.session_date)} @ {formatTime(selectedSession.session_time)} ({selectedSession.duration_minutes} mins)</p>
               <p className="font-bold">
                 Status: 
                 <span className={`ml-1.5 px-2 py-0.5 rounded-lg text-[10px] uppercase font-black ${

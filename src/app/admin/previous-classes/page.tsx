@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback, useTransition, Fragment } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useActiveLocation } from "@/lib/useActiveLocation";
-import { formatDate as fmtDate, formatTime as fmtTime } from "@/lib/date-utils";
+import { formatDate as fmtDate, formatTime as fmtTime, formatTime } from "@/lib/date-utils";
 
 
 interface ClassData {
@@ -152,7 +152,7 @@ function ClassDetailsPanel({
                     </div>
                   </div>
                   <span className="text-[10px] text-fg-5 shrink-0">
-                    {new Date(booking.created_at).toLocaleTimeString("en-IN", { hour: '2-digit', minute: '2-digit' })}
+                    {formatTime(booking.created_at)}
                   </span>
                 </div>
               ))}
@@ -305,7 +305,7 @@ function ClassDetailsPanel({
                       </div>
                     </div>
                     <span className="text-[10px] font-bold text-emerald-500 shrink-0">
-                      {a.scanned_at ? new Date(a.scanned_at).toLocaleTimeString("en-IN", { hour: '2-digit', minute: '2-digit' }) : "Attended"}
+                      {a.scanned_at ? formatTime(a.scanned_at) : "Attended"}
                     </span>
                   </div>
                 ))}

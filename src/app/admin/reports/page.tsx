@@ -59,7 +59,7 @@ function fmt(n: number) {
   return "₹" + Number(n || 0).toLocaleString("en-IN");
 }
 
-import { formatDate } from "@/lib/date-utils";
+import { formatDate, formatTime } from "@/lib/date-utils";
 import { PERIOD_OPTIONS, type PeriodKey } from "@/lib/reportMetrics";
 
 
@@ -654,7 +654,7 @@ export default function ReportsPage() {
                         <tr key={c.id} className="hover:bg-hover/50 transition-colors">
                           <td className="py-3 px-3 font-bold text-fg">{c.title}</td>
                           <td className="py-3 px-3 text-fg-2">{c.instructor}</td>
-                          <td className="py-3 px-3 text-fg-3">{formatDate(c.class_date)} {c.class_time}</td>
+                          <td className="py-3 px-3 text-fg-3">{formatDate(c.class_date)} {formatTime(c.class_time)}</td>
                           <td className="py-3 px-3 font-semibold">{c.total_bookings} / {c.max_capacity}</td>
                           <td className="py-3 px-3 text-emerald-500 font-bold">{c.attended}</td>
                           <td className="py-3 px-3 text-red-500 font-bold">{c.no_shows}</td>

@@ -1,5 +1,6 @@
 "use client";
 
+import { formatYmdLocal } from "@/lib/businessDates";
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { useLockBody } from "@/lib/useLockBody";
 import { createClient } from "@/lib/supabase/client";
@@ -62,7 +63,7 @@ export default function AdminFreezeManagementPage() {
   // Modals state
   const [freezeModalMember, setFreezeModalMember] = useState<MemberFreezeData | null>(null);
   const [freezeStep, setFreezeStep] = useState<"confirm" | "form">("confirm");
-  const [startDate, setStartDate] = useState<string>(new Date().toISOString().split("T")[0]);
+  const [startDate, setStartDate] = useState<string>(formatYmdLocal(new Date()));
   const [freezeDays, setFreezeDays] = useState<number>(7);
   const [freezeReason, setFreezeReason] = useState<string>("Vacation");
   const [customReason, setCustomReason] = useState<string>("");
@@ -125,7 +126,7 @@ export default function AdminFreezeManagementPage() {
   const handleOpenFreeze = (member: MemberFreezeData) => {
     setFreezeModalMember(member);
     setFreezeStep("confirm");
-    setStartDate(new Date().toISOString().split("T")[0]);
+    setStartDate(formatYmdLocal(new Date()));
     setFreezeDays(7);
     setFreezeReason("Vacation");
     setCustomReason("");
@@ -857,7 +858,7 @@ export default function AdminFreezeManagementPage() {
                       <div>
                         <span className="text-fg-4 block">Resume Date</span>
                         <span className="font-semibold">
-                          {f.resumed_at ? new Date(f.resumed_at).toLocaleDateString("en-IN") : "N/A (Normal Exp)"}
+                          {f.resumed_at ? formatDate(f.resumed_at) : "N/A (Normal Exp)"}
                         </span>
                       </div>
                     </div>

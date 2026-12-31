@@ -1,5 +1,6 @@
 "use client";
 
+import { formatYmdLocal } from "@/lib/businessDates";
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { useLockBody } from "@/lib/useLockBody";
 import { createClient } from "@/lib/supabase/client";
@@ -139,7 +140,7 @@ export default function ExpensesPage() {
   const [formAmount, setFormAmount] = useState("");
   const [formPaymentMethod, setFormPaymentMethod] = useState(PAYMENT_METHODS[0]);
   const [formPaidTo, setFormPaidTo] = useState("");
-  const [formExpenseDate, setFormExpenseDate] = useState(new Date().toISOString().split("T")[0]);
+  const [formExpenseDate, setFormExpenseDate] = useState(formatYmdLocal(new Date()));
   const [formDescription, setFormDescription] = useState("");
   const [formIsRecurring, setFormIsRecurring] = useState(false);
   const [formRecurringFreq, setFormRecurringFreq] = useState("Monthly");
@@ -202,23 +203,23 @@ export default function ExpensesPage() {
     const today = new Date();
 
     if (preset === "today") {
-      const d = today.toISOString().split("T")[0];
+      const d = formatYmdLocal(today);
       setStartDate(d);
       setEndDate(d);
     } else if (preset === "week") {
       const start = new Date(today);
       start.setDate(today.getDate() - 7);
-      setStartDate(start.toISOString().split("T")[0]);
-      setEndDate(today.toISOString().split("T")[0]);
+      setStartDate(formatYmdLocal(start));
+      setEndDate(formatYmdLocal(today));
     } else if (preset === "month") {
       const start = new Date(today.getFullYear(), today.getMonth(), 1);
-      setStartDate(start.toISOString().split("T")[0]);
-      setEndDate(today.toISOString().split("T")[0]);
+      setStartDate(formatYmdLocal(start));
+      setEndDate(formatYmdLocal(today));
     } else if (preset === "30days") {
       const start = new Date(today);
       start.setDate(today.getDate() - 30);
-      setStartDate(start.toISOString().split("T")[0]);
-      setEndDate(today.toISOString().split("T")[0]);
+      setStartDate(formatYmdLocal(start));
+      setEndDate(formatYmdLocal(today));
     } else {
       setStartDate("");
       setEndDate("");
@@ -233,7 +234,7 @@ export default function ExpensesPage() {
     setFormAmount("");
     setFormPaymentMethod(PAYMENT_METHODS[0]);
     setFormPaidTo("");
-    setFormExpenseDate(new Date().toISOString().split("T")[0]);
+    setFormExpenseDate(formatYmdLocal(new Date()));
     setFormDescription("");
     setFormIsRecurring(false);
     setFormRecurringFreq("Monthly");
@@ -371,7 +372,7 @@ export default function ExpensesPage() {
         {/* Global Actions: Export Excel & Add Expense */}
         <div className="flex items-center gap-2.5 flex-wrap w-full sm:w-auto">
           <button
-            onClick={() => exportToExcel(filteredExpenses, `corhaus_expenses_${new Date().toISOString().split("T")[0]}`)}
+            onClick={() => exportToExcel(filteredExpenses, `corhaus_expenses_${formatYmdLocal(new Date())}`)}
             className="px-3.5 py-2 rounded-xl bg-surface-2 border border-line-2 text-fg text-xs font-bold hover:bg-hover transition-colors shadow-xs flex items-center justify-center gap-1.5 w-full sm:w-auto"
           >
             <span>📊</span> Export to Excel

@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDate, formatTime } from "@/lib/date-utils";
 import { useEffect, useRef, useState, Suspense } from "react";
 import { useLockBody } from "@/lib/useLockBody";
 import { Html5Qrcode } from "html5-qrcode";
@@ -123,7 +124,7 @@ function MemberScannerContent() {
               {eligibleClasses.map((c: any) => (
                 <button key={c.id} onClick={() => handleClassSelect(c.id)} className="w-full p-3 rounded-xl border border-line text-left hover:bg-surface-2 min-w-0">
                   <p className="font-bold text-sm text-fg truncate">{c.title}</p>
-                  <p className="text-xs text-fg-3 truncate">{c.class_date} {c.class_time} • {c.instructor}</p>
+                  <p className="text-xs text-fg-3 truncate">{formatDate(c.class_date)} {formatTime(c.class_time)} • {c.instructor}</p>
                 </button>
               ))}
             </div>

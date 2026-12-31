@@ -1,5 +1,7 @@
 "use client";
 
+import { formatYmdLocal } from "@/lib/businessDates";
+import { formatDate } from "@/lib/date-utils";
 import { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import SiteFooter from "@/components/site-footer";
@@ -33,7 +35,7 @@ export default function BookTrialPage() {
   const [selectedDate, setSelectedDate] = useState(() => {
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
-    return tomorrow.toISOString().split("T")[0];
+    return formatYmdLocal(tomorrow);
   });
   const [selectedSlot, setSelectedSlot] = useState("");
   const [fullName, setFullName] = useState("");
@@ -88,14 +90,14 @@ export default function BookTrialPage() {
       const d = new Date();
       d.setDate(d.getDate() + i);
       const dayOfWeek = d.getDay(); // 0 = Sunday
-      const iso = d.toISOString().split("T")[0];
+      const iso = formatYmdLocal(d);
       if (slotSettings.enabledDaysOfWeek && !slotSettings.enabledDaysOfWeek.includes(dayOfWeek)) {
         continue;
       }
       if (slotSettings.blockedDates && slotSettings.blockedDates.includes(iso)) {
         continue;
       }
-      const label = d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+      const label = `${d.toLocaleDateString("en-IN", { weekday: "short" })}, ${formatDate(d)}`;
       dates.push({ iso, label });
     }
     return dates;
