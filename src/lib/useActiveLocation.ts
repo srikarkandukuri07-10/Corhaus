@@ -24,6 +24,20 @@ interface LocCache {
 }
 let locCache: LocCache | null = null;
 let locInflight: Promise<LocCache | null> | null = null;
+const LOC_STORAGE_KEY = "corhaus:active-location";
+
+// Seed from sessionStorage so the branch id is correct on first render —
+// without this, pages fetch once with location=null, then refetch when it
+// resolves (visible as duplicate API calls + double load time).
+try {
+  const raw = sessionStorage.getItem(LOC_STORAGE_KEY);
+  if (raw) {
+    const parsed = JSON.parse(raw) as LocCache;
+    if (parsed && typeof parsed.at === "number" && Date.now() - parsed.at < 5 * 60_000) {
+      locCache = parsed;
+    }
+  }
+} catch {}
 
 async function loadActiveLocation(force = false): Promise<LocCache | null> {
   if (!force && locCache && Date.now() - locCache.at < 5 * 60_000) return locCache;
@@ -38,6 +52,9 @@ async function loadActiveLocation(force = false): Promise<LocCache | null> {
           locations: Array.isArray(json.locations) ? json.locations : [],
           at: Date.now(),
         };
+        try {
+          sessionStorage.setItem(LOC_STORAGE_KEY, JSON.stringify(locCache));
+        } catch {}
         return locCache;
       }
       return null;
@@ -51,9 +68,9 @@ async function loadActiveLocation(force = false): Promise<LocCache | null> {
 }
 
 export function useActiveLocation() {
-  const [activeLocationId, setActiveLocationId] = useState<string | null>(null);
-  const [locations, setLocations] = useState<BranchLocation[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [activeLocationId, setActiveLocationId] = useState<string | null>(() => locCache?.activeLocationId ?? null);
+  const [locations, setLocations] = useState<BranchLocation[]>(() => locCache?.locations ?? []);
+  const [loading, setLoading] = useState(() => !(locCache && Date.now() - locCache.at < 5 * 60_000));
 
   const refresh = useCallback(async (force = false) => {
     const data = await loadActiveLocation(force);
@@ -69,6 +86,10 @@ export function useActiveLocation() {
   }, [refresh]);
 
   const switchLocation = useCallback(async (id: string) => {
+    locCache = null;
+    try {
+      sessionStorage.removeItem(LOC_STORAGE_KEY);
+    } catch {}
     const res = await fetch("/api/location/active", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

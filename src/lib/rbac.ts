@@ -47,6 +47,13 @@ async function getSignedInUser(): Promise<User | null> {
   return data.user;
 }
 
+// 60s in-memory memo per warm lambda instance: every API route re-resolves
+// role+permissions (2-4 DB roundtrips) per request; on a warm instance that
+// dominated route latency. Role edits propagate within a minute at most
+// (the roles page also forces a client refresh). Failures are never cached.
+const permMemo = new Map<string, { data: UserRolePermissions; at: number }>();
+const PERM_MEMO_TTL_MS = 60_000;
+
 /** Fails closed: any error means no access. */
 export async function getUserRolePermissions(
   knownUser?: Pick<User, "id" | "email"> | null
@@ -54,7 +61,16 @@ export async function getUserRolePermissions(
   try {
     const service = getServiceClient();
     const user = knownUser ?? (await getSignedInUser());
-    return await permissionsForAccess(await getUserAccess(user, service), service);
+    if (user) {
+      const hit = permMemo.get(user.id);
+      if (hit && Date.now() - hit.at < PERM_MEMO_TTL_MS) return hit.data;
+    }
+    const result = await permissionsForAccess(await getUserAccess(user, service), service);
+    if (user) {
+      if (permMemo.size > 500) permMemo.clear();
+      permMemo.set(user.id, { data: result, at: Date.now() });
+    }
+    return result;
   } catch (err) {
     console.error("getUserRolePermissions error:", err);
     return { role: "Guest", roleId: "guest-default", permissions: [] };
