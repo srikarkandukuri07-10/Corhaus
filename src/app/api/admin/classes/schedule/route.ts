@@ -58,6 +58,36 @@ export async function POST(req: Request) {
       ...s,
       location_id: locationId,
     }));
+
+    // Validate business dates + cap batch size (recurring generation gone wrong
+    // once created 149 classes in minutes — bound the blast radius).
+    const invalidDates = currentInserts.filter((s: any) => !/^\d{4}-\d{2}-\d{2}$/.test(String(s.class_date || "")));
+    if (invalidDates.length > 0) {
+      return NextResponse.json({ error: `${invalidDates.length} session(s) have an invalid date. Please check the schedule and try again.` }, { status: 400 });
+    }
+    if (currentInserts.length > 1000) {
+      return NextResponse.json({ error: "Too many sessions in one request (max 1000). Reduce the number of weeks and try again." }, { status: 400 });
+    }
+
+    // Dedupe against existing classes (same type/title + date + start time):
+    // re-running a recurring schedule must not duplicate the timetable.
+    let skippedCount = 0;
+    {
+      const dates = [...new Set(currentInserts.map((s: any) => s.class_date))];
+      const { data: existing } = await serviceClient
+        .from("classes")
+        .select("class_type_id, title, class_date, class_time")
+        .eq("location_id", locationId)
+        .in("class_date", dates);
+      const keyOf = (x: any) => `${x.class_type_id || x.title || ""}|${x.class_date}|${String(x.class_time || "").slice(0, 5)}`;
+      const existingKeys = new Set((existing || []).map(keyOf));
+      const before = currentInserts.length;
+      currentInserts = currentInserts.filter((s: any) => !existingKeys.has(keyOf(s)));
+      skippedCount = before - currentInserts.length;
+      if (currentInserts.length === 0) {
+        return NextResponse.json({ success: true, count: 0, skipped: skippedCount, data: [] });
+      }
+    }
     let lastError: any = null;
 
     // Retry loop stripping un-cached schema columns if PostgREST cache has not reloaded
@@ -65,7 +95,7 @@ export async function POST(req: Request) {
       const { data, error } = await serviceClient.from("classes").insert(currentInserts).select();
 
       if (!error) {
-        return NextResponse.json({ success: true, count: currentInserts.length, data });
+        return NextResponse.json({ success: true, count: currentInserts.length, skipped: skippedCount, data });
       }
 
       lastError = error;

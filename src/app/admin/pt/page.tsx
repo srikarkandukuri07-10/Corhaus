@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback, useMemo, useTransition } from "react";
 import { useActiveLocation } from "@/lib/useActiveLocation";
+import { formatYmdLocal, parseYmdLocal, generateRecurringDates } from "@/lib/businessDates";
 import { usePermissions } from "@/lib/usePermissions";
 import { useLockBody } from "@/lib/useLockBody";
 import { createPortal } from "react-dom";
@@ -298,7 +299,7 @@ export default function PtSchedulerPage() {
     for (let i = 0; i < 7; i++) {
       const d = new Date(monday);
       d.setDate(monday.getDate() + i);
-      const isoDate = d.toISOString().split("T")[0];
+      const isoDate = formatYmdLocal(d);
       const dayName = d.toLocaleDateString("en-US", { weekday: "short" });
       const dayNum = d.getDate();
       const isToday = isoDate === todayIso;
@@ -396,13 +397,7 @@ export default function PtSchedulerPage() {
       return;
     }
 
-    const baseDate = new Date(bookDate + "T00:00:00");
-    const slotDates: string[] = [];
-    for (let i = 0; i < requestedCount; i++) {
-      const d = new Date(baseDate);
-      d.setDate(baseDate.getDate() + i * 7);
-      slotDates.push(d.toISOString().split("T")[0]);
-    }
+    const slotDates: string[] = generateRecurringDates(bookDate, [parseYmdLocal(bookDate).getDay()], requestedCount);
 
     const slotMinutes = toMinutes(bookTime);
     for (const d of slotDates) {
