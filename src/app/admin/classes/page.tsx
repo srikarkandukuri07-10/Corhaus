@@ -909,7 +909,7 @@ export default function AdminClassesModulePage() {
           <h1 className="text-lg sm:text-xl lg:text-2xl font-extrabold text-fg tracking-tight break-words leading-tight">
             Classes &amp; Studio <span className="text-accent">Management</span>
           </h1>
-          <p className="text-sm text-fg-3 mt-1.5 font-medium break-words">
+          <p className="text-[11px] text-fg-3 mt-0.5 font-medium break-words">
             Manage class types, calendar schedule board, session bookings, and studio check-ins
           </p>
         </div>
@@ -943,8 +943,9 @@ export default function AdminClassesModulePage() {
         </div>
       )}
 
-      {/* 4 REAL-TIME KPI SUMMARY CARDS — 2-col compact on mobile */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
+      {/* 4 REAL-TIME KPI SUMMARY CARDS — hidden on Schedule tab so the board fits the screen */}
+      {activeTab !== "schedule" && (
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
         <div className="bg-surface rounded-xl p-2.5 sm:p-3 border border-line shadow-xs flex items-center justify-between gap-2 min-w-0 overflow-hidden">
           <div className="min-w-0">
             <p className="text-[10px] sm:text-xs font-bold text-fg-4 uppercase tracking-wider break-words leading-tight">Active Class Types</p>
@@ -985,9 +986,10 @@ export default function AdminClassesModulePage() {
           </div>
         </div>
       </div>
+      )}
 
       {/* 4 INDEPENDENT TABS NAVIGATION */}
-      <div className="flex items-center gap-3 border-b border-line pb-4 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0">
+      <div className="flex items-center gap-3 border-b border-line pb-2 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0">
         <button
           onClick={() => setActiveTab("class_types")}
           className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-all whitespace-nowrap ${
@@ -1126,7 +1128,7 @@ export default function AdminClassesModulePage() {
 
       {/* ─── TAB 2: SCHEDULE BOARD (GOOGLE CALENDAR INTERFACE) ─────────────── */}
       {activeTab === "schedule" && (
-        <div className="space-y-6 animate-fade-in">
+        <div className="space-y-3 animate-fade-in">
           {/* Calendar Toolbar Header */}
           <div className="bg-surface rounded-xl border border-line px-3 py-2 shadow-xs space-y-2">
             {/* Row 1: navigation + range */}
@@ -1340,7 +1342,7 @@ export default function AdminClassesModulePage() {
                   const slotHourPrefix = slot.substring(0, 2);
 
                   return (
-                    <div key={slot} className="grid grid-cols-[52px_repeat(7,1fr)] h-[46px]">
+                    <div key={slot} className="grid grid-cols-[52px_repeat(7,1fr)] h-[40px]">
                       {/* Left Time Column */}
                       <div className="px-1 py-1 text-[11px] font-bold text-fg-4 border-r border-line bg-surface-2/60 text-center flex items-center justify-center">
                         {displayTimeLabel}
@@ -1392,7 +1394,7 @@ export default function AdminClassesModulePage() {
                                         e.stopPropagation();
                                         handleOpenSessionDetail(s);
                                       }}
-                                      className={`px-2 py-1 rounded-lg text-white shadow-sm transition-all cursor-pointer border border-white/20 ${
+                                      className={`px-2 py-0.5 rounded-lg text-white shadow-sm transition-all cursor-pointer border border-white/20 ${
                                         s.status === "cancelled"
                                           ? "bg-red-500/80 line-through opacity-80"
                                           : isFull
