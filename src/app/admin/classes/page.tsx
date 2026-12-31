@@ -313,11 +313,16 @@ export default function AdminClassesModulePage() {
       let plansData: any[] | null = null;
       let profilesList: any[] | null = null;
       let apiSucceeded = false;
+      let bookingsViaApi: any[] | null = null;
       try {
         const { data: { session } } = await supabase.auth.getSession();
         const headers: Record<string, string> = {};
         if (session?.access_token) headers["Authorization"] = `Bearer ${session.access_token}`;
-        const apiRes = await fetch("/api/admin/classes/data", { headers, cache: "no-store" });
+        // Classes/data and bookings are independent — fetch concurrently.
+        const [apiRes, bkRes] = await Promise.all([
+          fetch("/api/admin/classes/data", { headers, cache: "no-store" }),
+          fetch("/api/admin/bookings?window=1", { headers, cache: "no-store" }),
+        ]);
         if (apiRes.ok) {
           const json = await apiRes.json();
           ctData = json.classTypes;
@@ -326,6 +331,10 @@ export default function AdminClassesModulePage() {
           plansData = json.plans;
           profilesList = json.profiles;
           apiSucceeded = true;
+        }
+        if (bkRes.ok) {
+          const bkJson = await bkRes.json();
+          if (Array.isArray(bkJson.bookings)) bookingsViaApi = bkJson.bookings;
         }
       } catch {}
 
@@ -370,46 +379,22 @@ export default function AdminClassesModulePage() {
         return { ...b, approved_members: member };
       };
 
-      // Fetch bookings via service-role API to bypass RLS
-      let enrichedBookings: any[] = [];
-      try {
-        const { data: { session } } = await supabase.auth.getSession();
-        const headers: Record<string, string> = {};
-        if (session?.access_token) {
-          headers["Authorization"] = `Bearer ${session.access_token}`;
-        }
-
-        const bkRes = await fetch("/api/admin/bookings", { cache: "no-store", headers });
-        const bkJson = await bkRes.json();
-        if (bkRes.ok && Array.isArray(bkJson.bookings)) {
-          enrichedBookings = bkJson.bookings;
-          if (process.env.NODE_ENV === "development") console.log("[Admin] Bookings loaded via API:", enrichedBookings.length);
-        } else {
-          // API failed — fall back to direct query
-          console.warn("[Admin] API failed, falling back to direct query. Error:", bkJson?.error);
+      // Bookings already fetched in parallel above; direct-query fallback only if that failed
+      let enrichedBookings: any[] = bookingsViaApi || [];
+      if (!bookingsViaApi) {
+        try {
           const loc2 = activeLocationId;
           let bkQ = supabase.from("bookings").select("*").order("created_at", { ascending: false });
           if (loc2) bkQ = bkQ.eq("location_id", loc2);
           let clsQ = supabase.from("classes").select("*");
           if (loc2) clsQ = clsQ.eq("location_id", loc2);
-          const [bkRes, clsRes] = await Promise.all([bkQ, clsQ]);
+          const [bkRes2, clsRes2] = await Promise.all([bkQ, clsQ]);
           const clsMap: Record<string, any> = {};
-          (clsRes.data || []).forEach((c: any) => { clsMap[c.id] = c; });
-          enrichedBookings = (bkRes.data || []).map((b: any) => enrichMember({ ...b, classes: clsMap[b.class_id] || null }));
-          if (process.env.NODE_ENV === "development") console.log("[Admin] Bookings loaded via direct query:", enrichedBookings.length);
+          (clsRes2.data || []).forEach((c: any) => { clsMap[c.id] = c; });
+          enrichedBookings = (bkRes2.data || []).map((b: any) => enrichMember({ ...b, classes: clsMap[b.class_id] || null }));
+        } catch (bkErr) {
+          console.error("[Admin] Bookings fallback failed:", bkErr);
         }
-      } catch (bkErr) {
-        // Network error — fall back to direct query
-        console.error("[Admin] API fetch failed, falling back:", bkErr);
-        const loc3 = activeLocationId;
-        let bkQ2 = supabase.from("bookings").select("*").order("created_at", { ascending: false });
-        if (loc3) bkQ2 = bkQ2.eq("location_id", loc3);
-        let clsQ2 = supabase.from("classes").select("*");
-        if (loc3) clsQ2 = clsQ2.eq("location_id", loc3);
-        const [bkRes, clsRes] = await Promise.all([bkQ2, clsQ2]);
-        const clsMap: Record<string, any> = {};
-        (clsRes.data || []).forEach((c: any) => { clsMap[c.id] = c; });
-        enrichedBookings = (bkRes.data || []).map((b: any) => enrichMember({ ...b, classes: clsMap[b.class_id] || null }));
       }
 
       const membersWithPlans = (memData || []).map((m: any) => {

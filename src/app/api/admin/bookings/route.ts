@@ -74,12 +74,35 @@ export async function GET(req: Request) {
     const locationId = resolveActiveLocation(locAccess, req);
     if (!locationId) return locationDenied("No accessible location found for this account.");
 
-    // 4. Fetch ALL bookings, classes & attendances using service role (bypasses RLS entirely)
-    const [bkRes, clsRes, attRes] = await Promise.all([
-      supabase.from("bookings").select("*").eq("location_id", locationId).order("created_at", { ascending: false }),
-      supabase.from("classes").select("*").eq("location_id", locationId),
-      supabase.from("attendance").select("id, booking_id, class_id, member_id, attendance_status, scanned_at").eq("location_id", locationId),
-    ]);
+    // 4. Fetch bookings using service role (bypasses RLS entirely).
+    // ?window=1 (classes page): only bookings whose class falls in the
+    // -30d..+90d schedule window, slim columns + slim class embed.
+    // Default (legacy callers: dashboard roster, member history): unchanged.
+    const windowed = new URL(req.url).searchParams.get("window") === "1";
+    let bkRes: any;
+    let clsRes: any = { data: [] as any[] };
+    let attRes: any;
+    if (windowed) {
+      const winFrom = new Date(Date.now() - 30 * 86400000).toISOString().split("T")[0];
+      const winTo = new Date(Date.now() + 90 * 86400000).toISOString().split("T")[0];
+      bkRes = await supabase
+        .from("bookings")
+        .select("id,class_id,member_id,booking_status,attendance_status,checked_in_at,cancelled_at,created_at,location_id, classes!inner(id,title,class_date,class_time,instructor,max_capacity,status,location_id)")
+        .eq("location_id", locationId)
+        .gte("classes.class_date", winFrom)
+        .lte("classes.class_date", winTo)
+        .order("created_at", { ascending: false });
+      const bkIds = (bkRes.data || []).map((b: any) => b.id);
+      attRes = bkIds.length
+        ? await supabase.from("attendance").select("id, booking_id, class_id, member_id, attendance_status, scanned_at").in("booking_id", bkIds)
+        : { data: [] as any[] };
+    } else {
+      [bkRes, clsRes, attRes] = await Promise.all([
+        supabase.from("bookings").select("*").eq("location_id", locationId).order("created_at", { ascending: false }),
+        supabase.from("classes").select("*").eq("location_id", locationId),
+        supabase.from("attendance").select("id, booking_id, class_id, member_id, attendance_status, scanned_at").eq("location_id", locationId),
+      ]);
+    }
 
     if (bkRes.error) {
       console.error("[ADMIN BOOKINGS] Bookings fetch error:", bkRes.error);

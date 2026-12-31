@@ -27,6 +27,49 @@ export function refreshPermissions() {
   }
 }
 
+// Module-level cache: permissions change rarely, but the hook remounts and
+// pathname-changes on every navigation — refetching each time added a full
+// auth+roles roundtrip to every page load. Fresh for 60s; refresh events
+// (role edits) invalidate immediately via invalidatePermissionsCache().
+interface PermCache {
+  role: string;
+  roleId: string;
+  permissions: string[];
+  at: number;
+}
+let permCache: PermCache | null = null;
+let permInflight: Promise<PermCache | null> | null = null;
+const PERM_TTL_MS = 60_000;
+
+export function invalidatePermissionsCache() {
+  permCache = null;
+}
+
+async function loadPermissions(force = false): Promise<PermCache | null> {
+  if (!force && permCache && Date.now() - permCache.at < PERM_TTL_MS) return permCache;
+  if (permInflight && !force) return permInflight;
+  permInflight = (async () => {
+    try {
+      const res = await fetch("/api/admin/my-permissions", { cache: "no-store" });
+      if (!res.ok) return null;
+      const data = await res.json();
+      permCache = {
+        role: data.role || "",
+        roleId: data.roleId || "",
+        permissions: data.permissions || [],
+        at: Date.now(),
+      };
+      return permCache;
+    } catch (err) {
+      console.error("Failed to load permissions:", err);
+      return null;
+    } finally {
+      permInflight = null;
+    }
+  })();
+  return permInflight;
+}
+
 export function usePermissions() {
   const [role, setRole] = useState<string>("");
   const [roleId, setRoleId] = useState<string>("");
@@ -35,24 +78,19 @@ export function usePermissions() {
   const pathname = usePathname();
   const lastFetchedKey = useRef<string>("");
 
-  const fetchPerms = useCallback(async () => {
+  const fetchPerms = useCallback(async (force = false) => {
     try {
-      const res = await fetch("/api/admin/my-permissions", {
-        cache: "no-store",
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const key = `${data.role || ""}|${(data.permissions || []).sort().join(",")}`;
+      const cached = await loadPermissions(force);
+      if (cached) {
+        const key = `${cached.role}|${[...cached.permissions].sort().join(",")}`;
         // Only trigger a re-render if the payload actually changed.
         if (key !== lastFetchedKey.current) {
           lastFetchedKey.current = key;
-          setRole(data.role || "");
-          setRoleId(data.roleId || "");
-          setPermissions(data.permissions || []);
+          setRole(cached.role);
+          setRoleId(cached.roleId);
+          setPermissions(cached.permissions);
         }
       }
-    } catch (err) {
-      console.error("Failed to load permissions:", err);
     } finally {
       setLoading(false);
     }
@@ -64,16 +102,20 @@ export function usePermissions() {
 
   // Re-fetch whenever a refresh is requested (after role permission edits).
   useEffect(() => {
-    window.addEventListener(PERMISSIONS_REFRESH_EVENT, fetchPerms);
+    const onRefresh = () => {
+      invalidatePermissionsCache();
+      void fetchPerms(true);
+    };
+    window.addEventListener(PERMISSIONS_REFRESH_EVENT, onRefresh);
     let channel: BroadcastChannel | undefined;
     if (typeof BroadcastChannel !== "undefined") {
       try {
         channel = new BroadcastChannel(PERMISSIONS_CHANNEL);
-        channel.onmessage = () => fetchPerms();
+        channel.onmessage = onRefresh;
       } catch (_) {}
     }
     return () => {
-      window.removeEventListener(PERMISSIONS_REFRESH_EVENT, fetchPerms);
+      window.removeEventListener(PERMISSIONS_REFRESH_EVENT, onRefresh);
       try {
         channel?.close();
       } catch (_) {}
