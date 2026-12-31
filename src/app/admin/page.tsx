@@ -132,41 +132,14 @@ export default function AdminDashboard() {
       setAttendanceLoading(true);
       try {
         let allBookings: any[] = [];
-        const { data: { session } } = await supabase.auth.getSession();
-        const headers: Record<string, string> = {};
-        if (session?.access_token) headers["Authorization"] = `Bearer ${session.access_token}`;
-
-        const bkRes = await fetch(`/api/admin/bookings`, { headers, cache: "no-store" });
+        // Query only bookings for the selected class, not the entire branch.
+        const bkRes = await fetch(`/api/admin/bookings?classId=${encodeURIComponent(classId)}`, {
+          cache: "no-store",
+        });
+        if (!bkRes.ok) throw new Error(`Class roster request failed (${bkRes.status})`);
         const bkJson = await bkRes.json();
-        if (bkRes.ok && Array.isArray(bkJson?.bookings)) {
-          allBookings = bkJson.bookings;
-        } else {
-          const [bkDataRes, amDataRes] = await Promise.all([
-            supabase.from("bookings").select("*, profiles(id, full_name, email, phone_number)").eq("class_id", classId),
-            supabase.from("approved_members").select("id, full_name, email, phone_number"),
-          ]);
-          const rawBks = bkDataRes.data || [];
-          const amList = amDataRes.data || [];
-          const amByEmail: Record<string, any> = {};
-          amList.forEach((m: any) => {
-            if (m.email) amByEmail[m.email.toLowerCase()] = m;
-          });
-
-          allBookings = rawBks.map((b: any) => {
-            const p = b.profiles || {};
-            const email = p.email || "";
-            const am = email ? amByEmail[email.toLowerCase()] : null;
-            return {
-              ...b,
-              approved_members: {
-                id: am?.id || p.id || b.member_id,
-                full_name: am?.full_name || p.full_name || (email ? email.split("@")[0] : "Member"),
-                email: email,
-                phone_number: am?.phone_number || p.phone_number || "N/A",
-              },
-            };
-          });
-        }
+        if (!Array.isArray(bkJson.bookings)) throw new Error("Invalid class roster response");
+        allBookings = bkJson.bookings;
 
         const isAttended = (b: any) => {
           if (b.is_attended) return true;
