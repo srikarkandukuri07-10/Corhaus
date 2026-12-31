@@ -27,32 +27,47 @@ export async function GET(req: Request) {
     // the reports page uses, so the two pages can never disagree on the window.
     const thisMonthRange = getPeriodRange("thisMonth", now);
 
-    // Only today's sessions are needed for the dashboard.
-    const { data: futureClasses, error: classesError } = await service.from("classes")
-      .select("id,class_date").eq("location_id", locationId).eq("class_date", todayStr);
-    if (classesError) throw classesError;
-    const futureClassIds = (futureClasses || []).map(c => c.id);
+    // Start independent queries immediately, instead of waiting for classes.
+    // One response powers both the summary cards and today's schedule,
+    // avoiding a second authenticated API request from the dashboard page.
     const todayStartIso = `${todayStr}T00:00:00+05:30`;
-    const [membersRes, invoicesRes, attendanceRes, bookingsRes] = await Promise.all([
+    const todayEndIst = new Date(Date.parse(todayStartIso) + 86400000).toISOString();
+    const [classesRes, membersRes, invoicesRes, attendanceRes] = await Promise.all([
+      service.from("classes")
+        .select("id,title,instructor,class_date,class_time,max_capacity,created_at,status")
+        .eq("location_id", locationId).eq("class_date", todayStr).order("class_time"),
       service.from("approved_members").select("id", { count: "exact", head: true }).eq("location_id", locationId),
-      service
-        .from("invoices")
-        .select("grand_total, amount_paid, payment_status, created_at")
+      service.from("invoices")
+        .select("grand_total,amount_paid,payment_status,created_at")
         .eq("location_id", locationId)
         .gte("created_at", (thisMonthRange.start as Date).toISOString()),
-      service.from("attendance").select("id, attendance_status, scanned_at, created_at").eq("location_id", locationId).eq("attendance_status", "attended").gte("created_at", todayStartIso),
-      futureClassIds.length
-        ? service.from("bookings").select("class_id, booking_status").eq("location_id", locationId).neq("booking_status", "cancelled").in("class_id", futureClassIds)
-        : Promise.resolve({ data: [] as any[] }),
+      service.from("attendance").select("id,attendance_status,scanned_at,created_at")
+        .eq("location_id", locationId).eq("attendance_status", "attended")
+        .gte("created_at", todayStartIso).lt("created_at", todayEndIst),
     ]);
-    if (membersRes.error || invoicesRes.error || attendanceRes.error ||
-        ("error" in bookingsRes && bookingsRes.error)) {
-      console.error("Dashboard metrics query failed");
+    if (classesRes.error || membersRes.error || invoicesRes.error || attendanceRes.error) {
+      console.error("Dashboard metrics query failed", {
+        classes: classesRes.error?.code,
+        members: membersRes.error?.code,
+        invoices: invoicesRes.error?.code,
+        attendance: attendanceRes.error?.code,
+      });
       return NextResponse.json({ error: "Unable to load dashboard metrics." }, { status: 503 });
     }
-    const classesRes = { data: futureClasses };
-
-    const todaysClasses = (classesRes.data || []).filter((c: any) => c.class_date === todayStr).length;
+    const todayClasses = (classesRes.data || []).filter(c => c.status !== "cancelled");
+    const ids = todayClasses.map(c => c.id);
+    const bookingsRes = ids.length
+      ? await service.from("bookings")
+          .select("class_id,booking_status")
+          .eq("location_id", locationId)
+          .neq("booking_status", "cancelled")
+          .in("class_id", ids)
+      : { data: [] as { class_id: string | null; booking_status: string | null }[], error: null };
+    if (bookingsRes.error) {
+      console.error("Dashboard booking counts failed", bookingsRes.error.code);
+      return NextResponse.json({ error: "Unable to load booking counts." }, { status: 503 });
+    }
+    const todaysClasses = todayClasses.length;
     const totalMembers = membersRes.count ?? (membersRes.data?.length || 0);
 
     const bookingsCountMap: Record<string, number> = {};
@@ -77,6 +92,7 @@ export async function GET(req: Request) {
 
     return NextResponse.json({
       todaysClasses,
+      sessions: todayClasses,
       totalMembers,
       monthlyRevenue: revenue,
       checkInsToday: checkIns,
