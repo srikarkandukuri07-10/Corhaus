@@ -1371,7 +1371,7 @@ export default function AdminClassesModulePage() {
                             {matchedSessions.length === 0 ? (
                               <div className="w-full h-full min-h-[38px] rounded-lg flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
                                 <span className="text-[9px] font-bold text-accent bg-accent/10 px-2 py-0.5 rounded-md">
-                                  + Add {slot}
+                                  + Add {displayTimeLabel}
                                 </span>
                               </div>
                             ) : (
