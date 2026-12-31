@@ -177,7 +177,7 @@ export default function PtSchedulerPage() {
         const role = (s.role || "").toLowerCase();
         const desig = (s.designation || "").toLowerCase();
         const spec = (s.specialization || "").toLowerCase();
-        return role.includes("trainer") || desig.includes("trainer") || spec.includes("trainer") || role === "trainer";
+        return role.includes("trainer") || desig.includes("trainer") || spec.includes("trainer") || role === "trainer" || desig.includes("instructor") || role.includes("instructor");
       });
 
       // Lookup maps

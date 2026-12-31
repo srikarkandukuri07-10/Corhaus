@@ -111,7 +111,13 @@ export async function POST(req: Request) {
       } else {
         const isEvening = ["16", "17", "18", "19"].some((h) => (trial_time as string).startsWith(h));
         const derivedTitle = (class_name as string) || (isEvening ? "Evening Reformer" : "Morning Reformer");
-        const { data: staffRow } = await service.from("staff_members").select("id, full_name").ilike("role", "Trainer").eq("employment_status", "Active").limit(1).maybeSingle();
+        const { data: staffCandidates } = await service.from("staff_members").select("id, full_name, role, designation, specialization").eq("employment_status", "Active").order("full_name").limit(50);
+        const staffRow = (staffCandidates || []).find((s: any) => {
+          const role = (s.role || "").toLowerCase();
+          const desig = (s.designation || "").toLowerCase();
+          const spec = (s.specialization || "").toLowerCase();
+          return role.includes("trainer") || desig.includes("trainer") || spec.includes("trainer") || desig.includes("instructor") || role.includes("instructor");
+        }) || null;
         cls = { id: null, title: derivedTitle, instructor: staffRow?.full_name || "Staff", instructor_id: staffRow?.id || null, class_date: trial_date, class_time: timeWithSecs, max_capacity: 10 };
       }
     }
