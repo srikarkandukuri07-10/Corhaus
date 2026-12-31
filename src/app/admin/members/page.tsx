@@ -1,7 +1,7 @@
 "use client";
 
 import { emailPattern } from "@/lib/email-match";
-import { useEffect, useState, useCallback, useMemo, useTransition, Suspense } from "react";
+import { useEffect, useState, useCallback, useMemo, useTransition, useRef, Suspense } from "react";
 import { useLockBody } from "@/lib/useLockBody";
 import { createClient } from "@/lib/supabase/client";
 import Pagination, { usePagination } from "@/components/pagination";
@@ -495,102 +495,40 @@ function MembersPageContent() {
   };
 
 
-  // Fetch all members with purchased plans and profile info
-  const fetchMembers = useCallback(async () => {
-    setLoading(true);
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const headers: Record<string, string> = {};
-      if (session?.access_token) {
-        headers["Authorization"] = `Bearer ${session.access_token}`;
-      }
-
-      const res = await fetch("/api/admin/members", { cache: "no-store", headers });
-      const data = await res.json();
-      if (res.ok && Array.isArray(data.members)) {
+  // Single-flight loading prevents overlapping full-directory fetches when
+  // multiple realtime events arrive. The server derives branch access.
+  const membersRequest = useRef<Promise<void> | null>(null);
+  const membersLoaded = useRef(false);
+  const fetchMembers = useCallback((): Promise<void> => {
+    if (membersRequest.current) return membersRequest.current;
+    if (!membersLoaded.current) setLoading(true);
+    const request = (async () => {
+      try {
+        const res = await fetch("/api/admin/members", { cache: "no-store" });
+        if (!res.ok) throw new Error(`Members request failed (${res.status})`);
+        const data = await res.json();
+        if (!Array.isArray(data.members)) throw new Error("Invalid members response");
         startTransition(() => {
           setMembers(data.members);
+          membersLoaded.current = true;
           setLoading(false);
         });
-        return;
-      }
-      console.warn("[Members] API failed, falling back to direct query:", data?.error);
-    } catch (apiErr) {
-      console.error("[Members] API fetch error, falling back:", apiErr);
-    }
-
-    try {
-      // Fallback direct query (RLS already restricts to accessible branches;
-      // the active-branch filter below narrows it to the selected one).
-      let approvedQuery = supabase
-        .from("approved_members")
-        .select("*")
-        .order("created_at", { ascending: false });
-      if (activeLocationId) approvedQuery = approvedQuery.eq("location_id", activeLocationId);
-      const { data: approvedData } = await approvedQuery;
-
-      if (!approvedData) {
-        setMembers([]);
+      } catch (error) {
+        // During an outage, do not issue multiple full-table RLS fallbacks.
+        // Preserve the previously loaded directory instead.
+        console.error("Members refresh failed:", error);
         setLoading(false);
-        return;
       }
+    })();
+    membersRequest.current = request;
+    void request.finally(() => { membersRequest.current = null; });
+    return request;
+  }, []);
 
-      const { data: profilesData } = await supabase
-        .from("profiles")
-        .select("email, avatar_url");
-      const avatarMap = new Map(
-        profilesData
-          ?.filter((p) => p && p.email)
-          .map((p) => [p.email.toLowerCase(), p.avatar_url]) || []
-      );
-
-      const { data: plansData } = await (async () => {
-        let q = supabase
-          .from("member_purchased_plans")
-          .select("*")
-          .order("created_at", { ascending: false });
-        if (activeLocationId) q = q.eq("location_id", activeLocationId);
-        return q;
-      })();
-
-      const plansByMember = new Map<string, PurchasedPlan[]>();
-      if (plansData) {
-        plansData.forEach((p) => {
-          const list = plansByMember.get(p.approved_member_id) || [];
-          list.push(p as PurchasedPlan);
-          plansByMember.set(p.approved_member_id, list);
-        });
-      }
-
-      const fullMembersList: ApprovedMember[] = approvedData.map((m) => {
-        const mPlans = plansByMember.get(m.id) || [];
-        const activeP = mPlans.find((p) => p.status === "active" || p.status === "frozen") || mPlans[0] || null;
-        const computed = computeMemberStatus(m.membership_status, activeP);
-        return {
-          ...m,
-          avatar_url: m.email ? avatarMap.get(m.email.toLowerCase()) || null : null,
-          activePlan: activeP,
-          allPlans: mPlans,
-          latestInvoice: null,
-          computedStatus: computed.status,
-          daysLeft: computed.daysLeft,
-        };
-      });
-
-      startTransition(() => {
-        fullMembersList.sort(compareMembersByExpiry);
-        setMembers(fullMembersList);
-        setLoading(false);
-      });
-    } catch (err) {
-      console.error("fetchMembers fallback error:", err);
-      setLoading(false);
-    }
-  }, [supabase, activeLocationId]);
-
-  // Initial load on mount + refetch once the active branch resolves
+  // One initial fetch, regardless of asynchronous active-location hydration.
+  // The API derives location from verified server-side user access.
   useEffect(() => {
-    fetchMembers();
+    void fetchMembers();
   }, [fetchMembers]);
 
   // Booking History Modal State
