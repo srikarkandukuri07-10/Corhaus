@@ -55,22 +55,12 @@ export default function AdminLayout({
   useEffect(() => {
     async function checkAuth() {
       try {
-        // Permissions + staff profile in parallel (shared cache dedupes the
-        // per-page usePermissions fetches; profile no longer blocks render).
-        const [permData, staffProf] = await Promise.all([
-          loadPermissions(),
-          (async () => {
-            try {
-              const profRes = await fetch(`/api/admin/my-profile?t=${Date.now()}`, { cache: "no-store", headers: { "Cache-Control": "no-cache" } as any });
-              if (profRes.ok) {
-                const pj = await profRes.json();
-                return pj.staff || null;
-              }
-            } catch {}
-            return null;
-          })(),
-        ]);
-
+        // Only permissions gate access. Staff profile is cosmetic and must
+        // not delay first render when its endpoint is slow.
+        const profilePromise = fetch("/api/admin/my-profile", { cache: "no-store" })
+          .then(async res => res.ok ? (await res.json()).staff || null : null)
+          .catch(() => null);
+        const permData = await loadPermissions();
         if (permData?.role) {
           const resolvedRole = permData.role;
           if (resolvedRole === "Guest") {
@@ -109,7 +99,7 @@ export default function AdminLayout({
             setLoading(false);
             return;
           }
-          if (staffProf) setStaffProfile(staffProf);
+          void profilePromise.then(profile => { if (profile) setStaffProfile(profile); });
           setLoading(false);
         } else {
           router.push("/auth/login");
