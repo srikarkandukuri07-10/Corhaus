@@ -674,6 +674,20 @@ export default function AdminClassesModulePage() {
       sessionInserts.push({ ...basePayload, class_date: sessDate });
     }
 
+    if (!editingSession) {
+      if (sessionInserts.length > 20) {
+        setActionLoading(false);
+        setActionError("You can schedule a maximum of 20 classes at once. Reduce recurring weeks or days.");
+        return;
+      }
+      if (sessionInserts.length > 5 && !window.confirm(
+        `You are about to create ${sessionInserts.length} classes. Please confirm the dates and instructor before proceeding.`
+      )) {
+        setActionLoading(false);
+        return;
+      }
+    }
+
     if (editingSession) {
       try {
         const res = await fetch("/api/admin/classes/schedule", {

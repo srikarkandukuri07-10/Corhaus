@@ -82,7 +82,25 @@ export async function GET(req: Request) {
     let bkRes: any;
     let clsRes: any = { data: [] as any[] };
     let attRes: any;
-    if (windowed) {
+    const classId = new URL(req.url).searchParams.get("classId");
+    if (classId) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(classId)) {
+        return NextResponse.json({ error: "Invalid class ID." }, { status: 400 });
+      }
+      [bkRes, clsRes] = await Promise.all([
+        supabase.from("bookings").select("id,class_id,member_id,booking_status,attendance_status,checked_in_at,cancelled_at,created_at,location_id")
+          .eq("location_id", locationId).eq("class_id", classId).order("created_at", { ascending: false }),
+        supabase.from("classes").select("id,title,class_date,class_time,instructor,max_capacity,status,location_id")
+          .eq("location_id", locationId).eq("id", classId),
+      ]);
+      const bookingIds = (bkRes.data || []).map((b: any) => b.id);
+      attRes = bookingIds.length
+        ? await supabase.from("attendance")
+            .select("id,booking_id,class_id,member_id,attendance_status,scanned_at")
+            .eq("location_id", locationId).in("booking_id", bookingIds)
+        : { data: [] as any[] };
+    } else if (windowed) {
+
       const winFrom = new Date(Date.now() - 30 * 86400000).toISOString().split("T")[0];
       const winTo = new Date(Date.now() + 90 * 86400000).toISOString().split("T")[0];
       bkRes = await supabase
@@ -96,6 +114,7 @@ export async function GET(req: Request) {
       attRes = bkIds.length
         ? await supabase.from("attendance").select("id, booking_id, class_id, member_id, attendance_status, scanned_at").in("booking_id", bkIds)
         : { data: [] as any[] };
+
     } else {
       [bkRes, clsRes, attRes] = await Promise.all([
         supabase.from("bookings").select("*").eq("location_id", locationId).order("created_at", { ascending: false }),

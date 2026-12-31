@@ -21,32 +21,53 @@ export async function GET(req: Request) {
 
     const service = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { autoRefreshToken: false, persistSession: false } });
 
-    const todayStr = new Date().toISOString().split("T")[0];
+    const todayStr = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
     const now = new Date();
     // Single source of truth for "This Month" boundaries — the same function
     // the reports page uses, so the two pages can never disagree on the window.
     const thisMonthRange = getPeriodRange("thisMonth", now);
 
-    // Classes first (today onwards) so bookings can be scoped to them —
-    // fetching every booking/attendance row ever made dominated this endpoint.
-    const { data: futureClasses } = await service.from("classes").select("id, class_date").eq("location_id", locationId).gte("class_date", todayStr);
-    const futureClassIds = (futureClasses || []).map((c: any) => c.id);
-    const todayStartIso = `${todayStr}T00:00:00.000Z`;
-    const [membersRes, invoicesRes, attendanceRes, bookingsRes] = await Promise.all([
+    // Start independent queries immediately, instead of waiting for classes.
+    // One response powers both the summary cards and today's schedule,
+    // avoiding a second authenticated API request from the dashboard page.
+    const todayStartIso = `${todayStr}T00:00:00+05:30`;
+    const todayEndIst = new Date(Date.parse(todayStartIso) + 86400000).toISOString();
+    const [classesRes, membersRes, invoicesRes, attendanceRes] = await Promise.all([
+      service.from("classes")
+        .select("id,title,instructor,class_date,class_time,max_capacity,created_at,status")
+        .eq("location_id", locationId).eq("class_date", todayStr).order("class_time"),
       service.from("approved_members").select("id", { count: "exact", head: true }).eq("location_id", locationId),
-      service
-        .from("invoices")
-        .select("grand_total, amount_paid, payment_status, created_at")
+      service.from("invoices")
+        .select("grand_total,amount_paid,payment_status,created_at")
         .eq("location_id", locationId)
         .gte("created_at", (thisMonthRange.start as Date).toISOString()),
-      service.from("attendance").select("id, attendance_status, scanned_at, created_at").eq("location_id", locationId).eq("attendance_status", "attended").gte("created_at", todayStartIso),
-      futureClassIds.length
-        ? service.from("bookings").select("class_id, booking_status").eq("location_id", locationId).neq("booking_status", "cancelled").in("class_id", futureClassIds)
-        : Promise.resolve({ data: [] as any[] }),
+      service.from("attendance").select("id,attendance_status,scanned_at,created_at")
+        .eq("location_id", locationId).eq("attendance_status", "attended")
+        .gte("created_at", todayStartIso).lt("created_at", todayEndIst),
     ]);
-    const classesRes = { data: futureClasses };
-
-    const todaysClasses = (classesRes.data || []).filter((c: any) => c.class_date === todayStr).length;
+    if (classesRes.error || membersRes.error || invoicesRes.error || attendanceRes.error) {
+      console.error("Dashboard metrics query failed", {
+        classes: classesRes.error?.code,
+        members: membersRes.error?.code,
+        invoices: invoicesRes.error?.code,
+        attendance: attendanceRes.error?.code,
+      });
+      return NextResponse.json({ error: "Unable to load dashboard metrics." }, { status: 503 });
+    }
+    const todayClasses = (classesRes.data || []).filter(c => c.status !== "cancelled");
+    const ids = todayClasses.map(c => c.id);
+    const bookingsRes = ids.length
+      ? await service.from("bookings")
+          .select("class_id,booking_status")
+          .eq("location_id", locationId)
+          .neq("booking_status", "cancelled")
+          .in("class_id", ids)
+      : { data: [] as { class_id: string | null; booking_status: string | null }[], error: null };
+    if (bookingsRes.error) {
+      console.error("Dashboard booking counts failed", bookingsRes.error.code);
+      return NextResponse.json({ error: "Unable to load booking counts." }, { status: 503 });
+    }
+    const todaysClasses = todayClasses.length;
     const totalMembers = membersRes.count ?? (membersRes.data?.length || 0);
 
     const bookingsCountMap: Record<string, number> = {};
@@ -65,12 +86,15 @@ export async function GET(req: Request) {
     if (attendanceRes.data) {
       checkIns = attendanceRes.data.filter((a: any) => {
         const dt = a.scanned_at || a.created_at;
-        return dt && dt.startsWith(todayStr);
+        if (!dt) return false;
+        const timestamp = Date.parse(dt);
+        return Number.isFinite(timestamp) && timestamp >= Date.parse(todayStartIso) && timestamp < Date.parse(todayEndIst);
       }).length;
     }
 
     return NextResponse.json({
       todaysClasses,
+      sessions: todayClasses,
       totalMembers,
       monthlyRevenue: revenue,
       checkInsToday: checkIns,

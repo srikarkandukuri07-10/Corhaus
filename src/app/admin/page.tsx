@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useTransition } from "react";
+import { useEffect, useState, useCallback, useTransition, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatDate, formatTime, isClassStarted } from "@/lib/date-utils";
 
@@ -93,141 +93,38 @@ export default function AdminDashboard() {
   const supabase = createClient();
   const [, startTransition] = useTransition();
 
-  // Load KPI metrics and classes dynamically from Supabase
+  // Only one authenticated API request supplies today's classes and all KPI cards.
+  // Avoid redundant class/member queries and overlapping realtime refreshes.
+  const dashboardInFlight = useRef(false);
+  const dashboardLoaded = useRef(false);
   const loadDashboardData = useCallback(async () => {
+    if (dashboardInFlight.current) return;
+    dashboardInFlight.current = true;
+    if (!dashboardLoaded.current) setLoading(true);
     try {
-      setLoading(true);
-      const todayStr = getTodayIstString();
-      let bMap: Record<string, number> = {};
-
-      // Shared session + KPI fetch kicked off concurrently with classes fetch
-      const { data: { session } } = await supabase.auth.getSession();
-      const headers: Record<string, string> = {};
-      if (session?.access_token) headers["Authorization"] = `Bearer ${session.access_token}`;
-      const dashboardP = fetch("/api/admin/dashboard", { headers, cache: "no-store" }).catch(() => null);
-
-      // 1. Fetch Classes (for schedule) - try service-role API first for consistency
-      let classData: any[] | null = null;
-      let classError: any = null;
-      try {
-        const apiRes = await fetch("/api/admin/classes/data", { headers, cache: "no-store" });
-        if (apiRes.ok) {
-          const json = await apiRes.json();
-          classData = json.sessions || json.data || [];
-          if (Array.isArray(json.bookings)) {
-            json.bookings.forEach((b: any) => {
-              if (b.class_id && b.booking_status !== "cancelled") {
-                bMap[b.class_id] = (bMap[b.class_id] || 0) + 1;
-              }
-            });
-          }
-        } else {
-          throw new Error("API failed");
-        }
-      } catch {
-        const res = await supabase.from("classes").select("*").order("class_date", { ascending: true }).order("class_time", { ascending: true });
-        classData = res.data;
-        classError = res.error;
-      }
-
-      if (classError) {
-        console.error("Failed to load classes:", classError);
-      }
-
-      let upcomingClasses: ClassData[] = [];
-      let todayCount = 0;
-
-      if (classData) {
-        upcomingClasses = classData.filter((c) => c.class_date === todayStr && c.status !== "cancelled");
-        todayCount = upcomingClasses.length;
-      }
-
-      // 2-5. Fetch KPIs via service-role API (bypasses RLS, consistent across devices)
-      let membersCount = 0;
-      let revTotal = 0;
-      let checkInsCount = 0;
-      try {
-        const res = await dashboardP;
-        if (!res) throw new Error("dashboard API failed");
-        if (res.ok) {
-          const json = await res.json();
-          membersCount = json.totalMembers ?? 0;
-          revTotal = json.monthlyRevenue ?? 0;
-          checkInsCount = json.checkInsToday ?? 0;
-          todayCount = json.todaysClasses ?? todayCount;
-          if (json.bookingsCountMap) {
-            bMap = { ...bMap, ...json.bookingsCountMap };
-          }
-        } else {
-          throw new Error("dashboard API failed");
-        }
-      } catch {
-        // Fallback to direct queries if API fails
-        const { data: allBookings } = await supabase.from("bookings").select("class_id").not("booking_status", "eq", "cancelled");
-        if (allBookings) {
-          allBookings.forEach((b) => { bMap[b.class_id] = (bMap[b.class_id] || 0) + 1; });
-        }
-        const { count } = await supabase.from("approved_members").select("*", { count: "exact", head: true });
-        membersCount = count || 0;
-        const istNow = new Date(new Date().getTime() + IST_OFFSET_MS - (-new Date().getTimezoneOffset() * 60 * 1000));
-        const firstOfMonthIso = `${istNow.getFullYear()}-${String(istNow.getMonth() + 1).padStart(2, "0")}-01T00:00:00.000+05:30`;
-        const { data: monthlyInvoices } = await supabase.from("invoices").select("amount_paid, grand_total, payment_status, created_at").gte("created_at", firstOfMonthIso);
-        if (monthlyInvoices) {
-          revTotal = monthlyInvoices.reduce((sum, inv) => {
-            if (inv.created_at && new Date(inv.created_at).getTime() < new Date("2026-11-01T00:00:00+05:30").getTime()) return sum;
-            const status = (inv.payment_status || "").toLowerCase();
-            if (status === "paid" || status === "completed") {
-              const paid = inv.amount_paid != null && Number(inv.amount_paid) > 0 ? Number(inv.amount_paid) : Number(inv.grand_total || 0);
-              return sum + paid;
-            }
-            return sum;
-          }, 0);
-        }
-        const { data: checkInsData } = await supabase.from("attendance").select("id, attendance_status, scanned_at, created_at");
-        if (checkInsData) {
-          checkInsCount = checkInsData.filter((a: any) => {
-            const status = (a.attendance_status || "").toLowerCase();
-            const isAttended = status === "attended" || status === "present";
-            if (!isAttended) return false;
-            const dt = a.scanned_at || a.created_at;
-            if (!dt) return false;
-            return dt.startsWith(todayStr);
-          }).length;
-        }
-      }
-
-      // Ensure bMap has counts from API if not set
-      if (Object.keys(bMap).length === 0) {
-        try {
-          const { data: { session } } = await supabase.auth.getSession();
-          const headers: Record<string, string> = {};
-          if (session?.access_token) headers["Authorization"] = `Bearer ${session.access_token}`;
-          const bksRes = await fetch("/api/admin/bookings", { headers, cache: "no-store" });
-          if (bksRes.ok) {
-            const bksJson = await bksRes.json();
-            (bksJson.bookings || []).forEach((b: any) => {
-              if (b.class_id && b.booking_status !== "cancelled") {
-                bMap[b.class_id] = (bMap[b.class_id] || 0) + 1;
-              }
-            });
-          }
-        } catch {}
-      }
-
+      // Cookie authentication is already verified server-side by the API.
+      const res = await fetch("/api/admin/dashboard", { cache: "no-store" });
+      if (!res.ok) throw new Error(`Dashboard request failed (${res.status})`);
+      const json = await res.json();
+      if (!Array.isArray(json.sessions)) throw new Error("Invalid dashboard response");
       startTransition(() => {
-        setClasses(upcomingClasses);
-        setTodaysClassesCount(todayCount);
-        setBookingsCountMap(bMap);
-        setTotalMembersCount(membersCount || 0);
-        setTodaysRevenue(revTotal);
-        setCheckInsTodayCount(checkInsCount || 0);
+        setClasses(json.sessions as ClassData[]);
+        setTodaysClassesCount(json.todaysClasses ?? json.sessions.length);
+        setBookingsCountMap(json.bookingsCountMap || {});
+        setTotalMembersCount(json.totalMembers ?? 0);
+        setTodaysRevenue(json.monthlyRevenue ?? 0);
+        setCheckInsTodayCount(json.checkInsToday ?? 0);
+        dashboardLoaded.current = true;
         setLoading(false);
       });
-    } catch (err) {
-      console.error("loadDashboardData exception:", err);
+    } catch (error) {
+      // Preserve previously loaded cards during temporary network failures.
+      console.error("Dashboard refresh failed:", error);
       setLoading(false);
+    } finally {
+      dashboardInFlight.current = false;
     }
-  }, [supabase]);
+  }, []);
 
   const loadRoster = useCallback(
     async (classId: string) => {
@@ -235,41 +132,14 @@ export default function AdminDashboard() {
       setAttendanceLoading(true);
       try {
         let allBookings: any[] = [];
-        const { data: { session } } = await supabase.auth.getSession();
-        const headers: Record<string, string> = {};
-        if (session?.access_token) headers["Authorization"] = `Bearer ${session.access_token}`;
-
-        const bkRes = await fetch(`/api/admin/bookings`, { headers, cache: "no-store" });
+        // Query only bookings for the selected class, not the entire branch.
+        const bkRes = await fetch(`/api/admin/bookings?classId=${encodeURIComponent(classId)}`, {
+          cache: "no-store",
+        });
+        if (!bkRes.ok) throw new Error(`Class roster request failed (${bkRes.status})`);
         const bkJson = await bkRes.json();
-        if (bkRes.ok && Array.isArray(bkJson?.bookings)) {
-          allBookings = bkJson.bookings;
-        } else {
-          const [bkDataRes, amDataRes] = await Promise.all([
-            supabase.from("bookings").select("*, profiles(id, full_name, email, phone_number)").eq("class_id", classId),
-            supabase.from("approved_members").select("id, full_name, email, phone_number"),
-          ]);
-          const rawBks = bkDataRes.data || [];
-          const amList = amDataRes.data || [];
-          const amByEmail: Record<string, any> = {};
-          amList.forEach((m: any) => {
-            if (m.email) amByEmail[m.email.toLowerCase()] = m;
-          });
-
-          allBookings = rawBks.map((b: any) => {
-            const p = b.profiles || {};
-            const email = p.email || "";
-            const am = email ? amByEmail[email.toLowerCase()] : null;
-            return {
-              ...b,
-              approved_members: {
-                id: am?.id || p.id || b.member_id,
-                full_name: am?.full_name || p.full_name || (email ? email.split("@")[0] : "Member"),
-                email: email,
-                phone_number: am?.phone_number || p.phone_number || "N/A",
-              },
-            };
-          });
-        }
+        if (!Array.isArray(bkJson.bookings)) throw new Error("Invalid class roster response");
+        allBookings = bkJson.bookings;
 
         const isAttended = (b: any) => {
           if (b.is_attended) return true;
