@@ -375,43 +375,43 @@ export default function AdminDashboard() {
     loadDashboardData();
   }, [loadDashboardData]);
 
-  // Realtime subscriptions
+  // Realtime subscriptions (debounced: bursts of bookings/check-ins coalesce
+  // into one reload instead of hammering the API on every row change)
   useEffect(() => {
+    let reloadTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleReload = () => {
+      if (reloadTimer) clearTimeout(reloadTimer);
+      reloadTimer = setTimeout(() => {
+        loadDashboardData();
+        if (selectedClass) loadRoster(selectedClass);
+      }, 2500);
+    };
     const channel = supabase
       .channel("admin-dashboard-realtime")
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "bookings" },
-        () => {
-          loadDashboardData();
-          if (selectedClass) loadRoster(selectedClass);
-        }
+        () => scheduleReload()
       )
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "classes" },
-        () => {
-          loadDashboardData();
-        }
+        () => scheduleReload()
       )
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "attendance" },
-        () => {
-          loadDashboardData();
-          if (selectedClass) loadRoster(selectedClass);
-        }
+        () => scheduleReload()
       )
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "invoices" },
-        () => {
-          loadDashboardData();
-        }
+        () => scheduleReload()
       )
       .subscribe();
 
     return () => {
+      if (reloadTimer) clearTimeout(reloadTimer);
       supabase.removeChannel(channel);
     };
   }, [supabase, loadDashboardData, loadRoster, selectedClass]);

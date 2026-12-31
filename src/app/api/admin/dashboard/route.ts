@@ -27,17 +27,24 @@ export async function GET(req: Request) {
     // the reports page uses, so the two pages can never disagree on the window.
     const thisMonthRange = getPeriodRange("thisMonth", now);
 
-    const [classesRes, membersRes, invoicesRes, attendanceRes, bookingsRes] = await Promise.all([
-      service.from("classes").select("id, class_date").eq("location_id", locationId).gte("class_date", todayStr),
-      service.from("approved_members").select("id", { count: "exact", head: false }).eq("location_id", locationId),
+    // Classes first (today onwards) so bookings can be scoped to them —
+    // fetching every booking/attendance row ever made dominated this endpoint.
+    const { data: futureClasses } = await service.from("classes").select("id, class_date").eq("location_id", locationId).gte("class_date", todayStr);
+    const futureClassIds = (futureClasses || []).map((c: any) => c.id);
+    const todayStartIso = `${todayStr}T00:00:00.000Z`;
+    const [membersRes, invoicesRes, attendanceRes, bookingsRes] = await Promise.all([
+      service.from("approved_members").select("id", { count: "exact", head: true }).eq("location_id", locationId),
       service
         .from("invoices")
         .select("grand_total, amount_paid, payment_status, created_at")
         .eq("location_id", locationId)
         .gte("created_at", (thisMonthRange.start as Date).toISOString()),
-      service.from("attendance").select("id, attendance_status, scanned_at, created_at").eq("location_id", locationId).eq("attendance_status", "attended"),
-      service.from("bookings").select("class_id, booking_status").eq("location_id", locationId).neq("booking_status", "cancelled"),
+      service.from("attendance").select("id, attendance_status, scanned_at, created_at").eq("location_id", locationId).eq("attendance_status", "attended").gte("created_at", todayStartIso),
+      futureClassIds.length
+        ? service.from("bookings").select("class_id, booking_status").eq("location_id", locationId).neq("booking_status", "cancelled").in("class_id", futureClassIds)
+        : Promise.resolve({ data: [] as any[] }),
     ]);
+    const classesRes = { data: futureClasses };
 
     const todaysClasses = (classesRes.data || []).filter((c: any) => c.class_date === todayStr).length;
     const totalMembers = membersRes.count ?? (membersRes.data?.length || 0);

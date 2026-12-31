@@ -48,7 +48,7 @@ export async function GET(req: Request) {
 
     const { data, error } = await client
       .from("trial_members")
-      .select("*")
+      .select("id,full_name,phone_number,email,trial_date,trial_time,class_id,class_name,instructor_id,instructor_name,status,notes,converted_member_id,converted_at,created_at,updated_at,invoice_id,location_id,assigned_staff_id,convertibility,interest,message,payment_amount,payment_status,pipeline_stage,preferred_time,source,source_detail")
       .eq("location_id", locationId)
       .order("created_at", { ascending: false });
 

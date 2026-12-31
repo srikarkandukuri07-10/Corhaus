@@ -261,17 +261,25 @@ export default function PtSchedulerPage() {
     }
   }, [members, bookMemberId]);
 
-  // Realtime
+  // Realtime (debounced: bursts coalesce into one reload)
   useEffect(() => {
+    let reloadTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleReload = () => {
+      if (reloadTimer) clearTimeout(reloadTimer);
+      reloadTimer = setTimeout(() => loadData(), 2500);
+    };
     const channel = supabase
       .channel("pt-realtime")
-      .on("postgres_changes", { event: "*", schema: "public", table: "pt_assignments" }, () => loadData())
-      .on("postgres_changes", { event: "*", schema: "public", table: "pt_sessions" }, () => loadData())
-      .on("postgres_changes", { event: "*", schema: "public", table: "member_purchased_plans" }, () => loadData())
-      .on("postgres_changes", { event: "*", schema: "public", table: "staff_members" }, () => loadData())
+      .on("postgres_changes", { event: "*", schema: "public", table: "pt_assignments" }, () => scheduleReload())
+      .on("postgres_changes", { event: "*", schema: "public", table: "pt_sessions" }, () => scheduleReload())
+      .on("postgres_changes", { event: "*", schema: "public", table: "member_purchased_plans" }, () => scheduleReload())
+      .on("postgres_changes", { event: "*", schema: "public", table: "staff_members" }, () => scheduleReload())
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
+    return () => {
+      if (reloadTimer) clearTimeout(reloadTimer);
+      supabase.removeChannel(channel);
+    };
   }, [supabase, loadData]);
 
   // ─── WEEK DAYS COMPUTATION ───────────────────────────────────────────
