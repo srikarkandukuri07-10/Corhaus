@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useTransition } from "react";
+import { useEffect, useState, useCallback, useTransition, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatDate, formatTime, isClassStarted } from "@/lib/date-utils";
 
@@ -93,88 +93,38 @@ export default function AdminDashboard() {
   const supabase = createClient();
   const [, startTransition] = useTransition();
 
-  // Load KPI metrics and classes dynamically from Supabase
+  // Only one authenticated API request supplies today's classes and all KPI cards.
+  // Avoid redundant class/member queries and overlapping realtime refreshes.
+  const dashboardInFlight = useRef(false);
+  const dashboardLoaded = useRef(false);
   const loadDashboardData = useCallback(async () => {
+    if (dashboardInFlight.current) return;
+    dashboardInFlight.current = true;
+    if (!dashboardLoaded.current) setLoading(true);
     try {
-      setLoading(true);
-      const todayStr = getTodayIstString();
-      let bMap: Record<string, number> = {};
-
-      // Shared session + KPI fetch kicked off concurrently with classes fetch
-      const { data: { session } } = await supabase.auth.getSession();
-      const headers: Record<string, string> = {};
-      if (session?.access_token) headers["Authorization"] = `Bearer ${session.access_token}`;
-      const dashboardP = fetch("/api/admin/dashboard", { headers, cache: "no-store" }).catch(() => null);
-
-      // 1. Fetch Classes (for schedule) - try service-role API first for consistency
-      let classData: any[] | null = null;
-      let classError: any = null;
-      try {
-        const apiRes = await fetch("/api/admin/classes/data?dashboard=1", { headers, cache: "no-store" });
-        if (apiRes.ok) {
-          const json = await apiRes.json();
-          classData = json.sessions || json.data || [];
-          if (Array.isArray(json.bookings)) {
-            json.bookings.forEach((b: any) => {
-              if (b.class_id && b.booking_status !== "cancelled") {
-                bMap[b.class_id] = (bMap[b.class_id] || 0) + 1;
-              }
-            });
-          }
-        } else {
-          throw new Error("API failed");
-        }
-      } catch (error) {
-        // Avoid running a full-table scan when the API or database is degraded.
-        console.error("Dashboard classes API failed:", error);
-      }
-
-      let upcomingClasses: ClassData[] = [];
-      let todayCount = 0;
-
-      if (classData) {
-        upcomingClasses = classData.filter((c) => c.class_date === todayStr && c.status !== "cancelled");
-        todayCount = upcomingClasses.length;
-      }
-
-      // 2-5. Fetch KPIs via service-role API (bypasses RLS, consistent across devices)
-      let membersCount = 0;
-      let revTotal = 0;
-      let checkInsCount = 0;
-      try {
-        const res = await dashboardP;
-        if (!res) throw new Error("dashboard API failed");
-        if (res.ok) {
-          const json = await res.json();
-          membersCount = json.totalMembers ?? 0;
-          revTotal = json.monthlyRevenue ?? 0;
-          checkInsCount = json.checkInsToday ?? 0;
-          todayCount = json.todaysClasses ?? todayCount;
-          if (json.bookingsCountMap) {
-            bMap = { ...bMap, ...json.bookingsCountMap };
-          }
-        } else {
-          throw new Error("dashboard API failed");
-        }
-      } catch (error) {
-        // Do not amplify a database outage with unbounded fallback queries.
-        console.error("Dashboard KPI API failed:", error);
-      }
-
+      // Cookie authentication is already verified server-side by the API.
+      const res = await fetch("/api/admin/dashboard", { cache: "no-store" });
+      if (!res.ok) throw new Error(`Dashboard request failed (${res.status})`);
+      const json = await res.json();
+      if (!Array.isArray(json.sessions)) throw new Error("Invalid dashboard response");
       startTransition(() => {
-        setClasses(upcomingClasses);
-        setTodaysClassesCount(todayCount);
-        setBookingsCountMap(bMap);
-        setTotalMembersCount(membersCount || 0);
-        setTodaysRevenue(revTotal);
-        setCheckInsTodayCount(checkInsCount || 0);
+        setClasses(json.sessions as ClassData[]);
+        setTodaysClassesCount(json.todaysClasses ?? json.sessions.length);
+        setBookingsCountMap(json.bookingsCountMap || {});
+        setTotalMembersCount(json.totalMembers ?? 0);
+        setTodaysRevenue(json.monthlyRevenue ?? 0);
+        setCheckInsTodayCount(json.checkInsToday ?? 0);
+        dashboardLoaded.current = true;
         setLoading(false);
       });
-    } catch (err) {
-      console.error("loadDashboardData exception:", err);
+    } catch (error) {
+      // Preserve previously loaded cards during temporary network failures.
+      console.error("Dashboard refresh failed:", error);
       setLoading(false);
+    } finally {
+      dashboardInFlight.current = false;
     }
-  }, [supabase]);
+  }, []);
 
   const loadRoster = useCallback(
     async (classId: string) => {
