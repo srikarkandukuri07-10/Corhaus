@@ -902,7 +902,7 @@ export default function AdminClassesModulePage() {
   };
 
   return (
-    <div className="space-y-6 sm:space-y-8 animate-fade-in font-sans pb-12 min-w-0 max-w-full overflow-hidden">
+    <div className="space-y-3 animate-fade-in font-sans pb-4 min-w-0 max-w-full overflow-hidden">
       {/* Top Banner Header */}
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 min-w-0 overflow-hidden">
         <div className="min-w-0">
@@ -1342,7 +1342,7 @@ export default function AdminClassesModulePage() {
                   const slotHourPrefix = slot.substring(0, 2);
 
                   return (
-                    <div key={slot} className="grid grid-cols-[52px_repeat(7,1fr)] h-[40px]">
+                    <div key={slot} className="grid grid-cols-[52px_repeat(7,1fr)] h-[38px]">
                       {/* Left Time Column */}
                       <div className="px-1 py-1 text-[11px] font-bold text-fg-4 border-r border-line bg-surface-2/60 text-center flex items-center justify-center">
                         {displayTimeLabel}
