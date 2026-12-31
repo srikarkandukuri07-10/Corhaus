@@ -6,6 +6,7 @@
 // Protected by Authorization: Bearer CRON_SECRET.
 // Callable by Vercel Cron or any external cron runner (e.g. cron-job.org, GitHub Actions).
 
+import crypto from "crypto";
 import { emailPattern } from "@/lib/email-match";
 import { NextResponse } from "next/server";
 import { getServiceClient, sendTemplate } from "@/lib/whatsapp/service";
@@ -19,7 +20,13 @@ export async function GET(req: Request) {
   const token = authHeader.replace(/^Bearer\s+/i, "").trim();
   const cronSecret = process.env.CRON_SECRET;
 
-  if (!cronSecret || token !== cronSecret) {
+  const secretOk = (() => {
+    if (!cronSecret || !token) return false;
+    const a = Buffer.from(token, "utf8");
+    const b = Buffer.from(cronSecret, "utf8");
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  })();
+  if (!secretOk) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

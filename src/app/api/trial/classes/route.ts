@@ -36,7 +36,7 @@ export async function GET(req: Request) {
     if (branchId) query = query.eq("location_id", branchId);
     const { data: classes, error } = await query;
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error) { console.error("Trial classes error:", error); return NextResponse.json({ error: "Unable to load classes" }, { status: 400 }); }
 
     // Get booking counts for capacity
     const classIds = (classes || []).map((c: any) => c.id);
@@ -63,6 +63,6 @@ export async function GET(req: Request) {
       headers: { "Cache-Control": "no-store, max-age=0" }
     });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Internal server error" }, { status: 500 });
+    console.error("Trial classes error:", err); return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
