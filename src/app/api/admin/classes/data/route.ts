@@ -19,6 +19,33 @@ export async function GET(req: Request) {
 
     const service = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { autoRefreshToken: false, persistSession: false } });
 
+    // The dashboard only displays today's sessions. Avoid loading the full
+    // members/plans/profiles/classes-management payload on every dashboard visit.
+    if (new URL(req.url).searchParams.get("dashboard") === "1") {
+      const todayIst = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+      const { data: sessions, error: sessionsError } = await service.from("classes")
+        .select("id,title,instructor,class_date,class_time,max_capacity,created_at,status")
+        .eq("location_id", locationId)
+        .eq("class_date", todayIst)
+        .order("class_time");
+      if (sessionsError) {
+        console.error("Dashboard classes query failed:", sessionsError);
+        return NextResponse.json({ error: "Unable to load today's classes." }, { status: 503 });
+      }
+      const ids = (sessions || []).map(s => s.id);
+      const { data: bookings, error: bookingsError } = ids.length
+        ? await service.from("bookings")
+            .select("class_id,booking_status")
+            .eq("location_id", locationId)
+            .in("class_id", ids)
+        : { data: [], error: null };
+      if (bookingsError) {
+        console.error("Dashboard booking count query failed:", bookingsError);
+        return NextResponse.json({ error: "Unable to load class booking counts." }, { status: 503 });
+      }
+      return NextResponse.json({ sessions: sessions || [], bookings: bookings || [] });
+    }
+
     // Windowed sessions: the classes week view never needs ancient/far-future
     // rows, and unbounded growth here was slowing every load. -30d..+90d from
     // today covers navigation around the current schedule comfortably.
