@@ -114,3 +114,114 @@ export async function GET(req: Request) {
       attRes = bkIds.length
         ? await supabase.from("attendance").select("id, booking_id, class_id, member_id, attendance_status, scanned_at").in("booking_id", bkIds)
         : { data: [] as any[] };
+
+    } else {
+      [bkRes, clsRes, attRes] = await Promise.all([
+        supabase.from("bookings").select("*").eq("location_id", locationId).order("created_at", { ascending: false }),
+        supabase.from("classes").select("*").eq("location_id", locationId),
+        supabase.from("attendance").select("id, booking_id, class_id, member_id, attendance_status, scanned_at").eq("location_id", locationId),
+      ]);
+    }
+
+    if (bkRes.error) {
+      console.error("[ADMIN BOOKINGS] Bookings fetch error:", bkRes.error);
+      return NextResponse.json({ error: bkRes.error.message }, { status: 500 });
+    }
+
+    const bookings = bkRes.data || [];
+    const classes = clsRes.data || [];
+    const attendances = attRes.data || [];
+
+    const classesById: Record<string, any> = {};
+    classes.forEach((c: any) => {
+      classesById[c.id] = c;
+    });
+
+    const attendanceByBookingId: Record<string, any> = {};
+    attendances.forEach((a: any) => {
+      if (a.booking_id && a.attendance_status === "attended") {
+        attendanceByBookingId[a.booking_id] = a;
+      }
+    });
+
+    // 5. Fetch members and profiles for enrichment (branch-scoped)
+    const [membersRes, profilesRes] = await Promise.all([
+      supabase.from("approved_members").select("id, full_name, email, phone_number").eq("location_id", locationId).order("full_name"),
+      supabase.from("profiles").select("id, email, full_name, phone_number"),
+    ]);
+
+    const members = membersRes.data || [];
+    const profiles = profilesRes.data || [];
+
+    // Build lookup maps
+    const memberById: Record<string, any> = {};
+    const memberByEmail: Record<string, any> = {};
+    members.forEach((m: any) => {
+      memberById[m.id] = m;
+      if (m.email) memberByEmail[m.email.toLowerCase()] = m;
+    });
+
+    const profileById: Record<string, any> = {};
+    const profileEmailById: Record<string, string> = {};
+    profiles.forEach((p: any) => {
+      profileById[p.id] = p;
+      if (p.email) profileEmailById[p.id] = p.email.toLowerCase();
+    });
+
+    // Enrich each booking with member and attendance info
+    const enrichedBookings = (bookings || []).map((b: any) => {
+      // Path 1: booking.member_id == approved_members.id (admin-assigned old bookings)
+      let member = memberById[b.member_id] || null;
+      let prof = profileById[b.member_id] || null;
+
+      // Path 2: booking.member_id == profiles.id (auth.uid - member self-bookings)
+      if (!member) {
+        const email = profileEmailById[b.member_id];
+        if (email) member = memberByEmail[email] || null;
+      }
+
+      const email = prof?.email || member?.email || "";
+      const fullName = (member?.full_name && member.full_name.trim() !== "" && member.full_name !== "N/A")
+        ? member.full_name
+        : ((prof?.full_name && prof.full_name.trim() !== "" && prof.full_name !== "N/A")
+          ? prof.full_name
+          : (email ? email.split("@")[0] : "Member"));
+
+      const phoneNumber = (member?.phone_number && member.phone_number.trim() !== "" && member.phone_number !== "N/A")
+        ? member.phone_number
+        : ((prof?.phone_number && prof.phone_number.trim() !== "" && prof.phone_number !== "N/A")
+          ? prof.phone_number
+          : "N/A");
+
+      const finalMember = {
+        id: member?.id || prof?.id || b.member_id,
+        full_name: fullName,
+        email: email,
+        phone_number: phoneNumber,
+      };
+
+      const attRecord = attendanceByBookingId[b.id] || null;
+      const isAttended =
+        b.booking_status === "checked_in" ||
+        b.booking_status === "attended" ||
+        b.booking_status === "completed" ||
+        b.attendance_status === "present" ||
+        b.attendance_status === "attended" ||
+        Boolean(b.checked_in_at) ||
+        Boolean(attRecord);
+
+      return {
+        ...b,
+        classes: classesById[b.class_id] || b.classes || null,
+        approved_members: finalMember,
+        attendance: attRecord,
+        is_attended: isAttended,
+      };
+    });
+
+    return NextResponse.json({ bookings: enrichedBookings, total: enrichedBookings.length });
+  } catch (err: any) {
+    console.error("[ADMIN BOOKINGS] Unexpected error:", err);
+    return NextResponse.json({ error: err.message || "Internal server error" }, { status: 500 });
+  }
+}
