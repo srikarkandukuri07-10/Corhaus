@@ -262,19 +262,18 @@ export default function AdminClassesModulePage() {
   }, [currentWeekDays]);
 
   // Board model: sessions grouped by class title (e.g. Morning / Evening
-  // Reformer), each group listing its start times as rows. Times come from
-  // every loaded session with that title so the rows stay stable week to
-  // week; groups are ordered by their earliest start.
+  // Reformer), each group listing its start times as rows. Titles and times
+  // come from the viewed week only, so one-off sessions elsewhere in the
+  // loaded window don't add stray rows; groups order by earliest start.
   const boardGroups = useMemo(() => {
     const weekStart = currentWeekDays[0]?.isoDate || "";
     const weekEnd = currentWeekDays[6]?.isoDate || "";
-    const titlesInWeek = [...new Set(
-      sessions.filter((s) => s.class_date >= weekStart && s.class_date <= weekEnd).map((s) => s.title)
-    )];
+    const inWeek = sessions.filter((s) => s.class_date >= weekStart && s.class_date <= weekEnd);
+    const titlesInWeek = [...new Set(inWeek.map((s) => s.title))];
     const groups = titlesInWeek
       .map((title) => {
         const times = [...new Set(
-          sessions.filter((s) => s.title === title).map((s) => String(s.class_time || "").slice(0, 5))
+          inWeek.filter((s) => s.title === title).map((s) => String(s.class_time || "").slice(0, 5))
         )].filter(Boolean).sort();
         return { title, times };
       })
