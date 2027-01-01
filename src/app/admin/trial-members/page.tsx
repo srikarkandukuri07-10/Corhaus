@@ -684,7 +684,7 @@ export default function TrialMembersPage() {
       <div className="p-4 rounded-2xl bg-surface border border-line-2 shadow-xs space-y-4 min-w-0 overflow-hidden">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-line-2 pb-3 min-w-0">
           {/* View Tabs */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar shrink-0 max-w-full">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar shrink-0 max-w-full divide-x divide-line">
             <button
               onClick={() => setViewTab("active")}
               className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${

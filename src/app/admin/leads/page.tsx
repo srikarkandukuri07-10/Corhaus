@@ -686,7 +686,7 @@ export default function LeadsPage() {
           <option value="week">Last 7 Days</option>
           <option value="month">This Month</option>
         </select>
-        <div className="flex bg-surface-2/60 border border-line rounded-xl p-1 gap-1 w-fit">
+        <div className="flex bg-surface-2/60 border border-line rounded-xl p-1 divide-x divide-line w-fit">
           {(["list", "pipeline", "enquiries"] as Tab[]).map((t) => (
             <button
               key={t}

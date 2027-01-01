@@ -1265,6 +1265,8 @@ function MembersPageContent() {
           )}
         </div>
 
+        <div className="hidden sm:block w-px self-stretch bg-border-input" />
+
         {/* Status Filter Dropdown */}
         <div className="relative flex-shrink-0 w-full sm:w-auto">
           <button

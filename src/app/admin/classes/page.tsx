@@ -989,7 +989,7 @@ export default function AdminClassesModulePage() {
       )}
 
       {/* 4 INDEPENDENT TABS NAVIGATION */}
-      <div className="flex items-center gap-3 border-b border-line pb-2 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0">
+      <div className="flex items-center gap-3 border-b border-line pb-2 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 divide-x divide-line">
         <button
           onClick={() => setActiveTab("class_types")}
           className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-all whitespace-nowrap ${

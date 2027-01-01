@@ -117,11 +117,11 @@ export function SettingsSidebar() {
       </div>
 
       {navSections.map((section) => (
-        <div key={section.title}>
+        <div key={section.title} className="border-b border-line pb-4">
           <p className="text-[10px] font-bold text-fg-5 uppercase tracking-wider px-3 mb-2">
             {section.title}
           </p>
-          <div className="space-y-1">
+          <div className="space-y-1 divide-y divide-line">
             {section.items.map((item) => {
               if (item.disabled) {
                 return (

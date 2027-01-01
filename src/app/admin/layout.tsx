@@ -266,7 +266,7 @@ export default function AdminLayout({
       return (
         <Link
           href={href}
-          className={`flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-semibold transition-all ${
+          className={`flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-semibold transition-all border-b border-white/10 ${
             isActive
               ? "sidebar-active text-white font-bold"
               : "text-on-rail hover:text-white hover:bg-rail-hover"
@@ -307,11 +307,11 @@ export default function AdminLayout({
 
           {/* Section: PEOPLE & CLASSES */}
           {(hasPerm("members.view") || hasPerm("members.trial") || hasPerm("staff.view") || hasPerm("classes.view") || hasPerm("pt.view") || hasPerm("attendance.scan")) && (
-          <div>
+          <div className="border-b border-white/10 pb-4">
             <p className="text-[10px] font-bold text-on-rail-3 uppercase tracking-[0.12em] px-3 mb-2">
               PEOPLE &amp; CLASSES
             </p>
-            <div className="space-y-1">
+            <div className="space-y-1 divide-y divide-white/10">
               <Link
                 href="/admin/members"
                 className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] font-semibold transition-all ${navLinkClassWithPerm(pathname === "/admin/members" || (pathname.startsWith("/admin/members") && !pathname.startsWith("/admin/members/history")), "members.view")}`}
@@ -397,11 +397,11 @@ export default function AdminLayout({
 
           {/* Section: SALES & BILLING */}
           {(hasPerm("billing.view") || hasPerm("packages.view") || hasPerm("expenses.view")) && (
-          <div>
+          <div className="border-b border-white/10 pb-4">
             <p className="text-[10px] font-bold text-on-rail-3 uppercase tracking-[0.12em] px-3 mb-2">
               SALES &amp; BILLING
             </p>
-            <div className="space-y-1">
+            <div className="space-y-1 divide-y divide-white/10">
               <Link
                 href="/admin/billing"
                 className={`flex items-center justify-between px-3 py-2.5 rounded-xl text-[13px] font-semibold transition-all ${navLinkClassWithPerm(isBillingActive, "billing.view")}`}
@@ -478,11 +478,11 @@ export default function AdminLayout({
 
           {/* Section: ANALYTICS & REPORTS */}
           {hasPerm("reports.view") && (
-          <div>
+          <div className="border-b border-white/10 pb-4">
             <p className="text-[10px] font-bold text-on-rail-3 uppercase tracking-[0.12em] px-3 mb-2">
               ANALYTICS &amp; REPORTS
             </p>
-            <div className="space-y-1">
+            <div className="space-y-1 divide-y divide-white/10">
               <Link
                 href="/admin/reports"
                 className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] font-semibold transition-all ${navLinkClassWithPerm(pathname.startsWith("/admin/reports"), "reports.view")}`}
@@ -524,7 +524,7 @@ export default function AdminLayout({
               <p className="text-[10px] font-bold text-on-rail-3 uppercase tracking-[0.12em] px-3 mb-2">
                 SETTINGS
               </p>
-              <div className="space-y-1">
+              <div className="space-y-1 divide-y divide-white/10">
                 <Link
                   href="/admin/settings"
                   className={`flex items-center justify-between px-3 py-2.5 rounded-xl text-[13px] font-semibold transition-all ${navLinkClass(pathname.startsWith("/admin/settings"))}`}
