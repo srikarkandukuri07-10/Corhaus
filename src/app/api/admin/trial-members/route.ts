@@ -156,7 +156,7 @@ export async function POST(req: Request) {
 
     // Cross-branch validation: an assigned class must belong to the active branch.
     let resolvedTrialLocation = trialLocationId;
-    const finalClassId = isValidUUID(class_id) ? class_id : null;
+    let finalClassId = isValidUUID(class_id) ? class_id : null;
     if (finalClassId) {
       const { data: clsRow } = await client.from("classes").select("id, location_id").eq("id", finalClassId).maybeSingle();
       if (!clsRow) return NextResponse.json({ error: "Assigned class not found." }, { status: 404 });
@@ -166,13 +166,31 @@ export async function POST(req: Request) {
       resolvedTrialLocation = clsRow.location_id;
     }
 
+    // No class assigned: materialize/find the slot's class row so the trial
+    // appears on the schedule board like a paid trial-link booking.
+    if (!finalClassId) {
+      try {
+        const { ensureClassForTrialSlot } = await import("@/lib/razorpay/trialFulfilment");
+        const { createClient: createServiceClient } = await import("@supabase/supabase-js");
+        const svc = createServiceClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { autoRefreshToken: false, persistSession: false } });
+        const realCls = await ensureClassForTrialSlot(svc, {
+          trialDate: finalTrialDate,
+          trialTime: finalTrialTime,
+          classTitle: (class_name || interest || "Trial Class").trim(),
+          branchId: resolvedTrialLocation,
+          instructorName: (instructor_name || "Staff").trim(),
+        });
+        if (realCls?.id) finalClassId = realCls.id as string;
+      } catch {}
+    }
+
     const newRecord: Record<string, unknown> = {
       full_name: full_name.trim(),
       phone_number: cleanPhone,
       email: emailTrimmed,
       trial_date: finalTrialDate,
       trial_time: finalTrialTime,
-      class_id: isValidUUID(class_id) ? class_id : null,
+      class_id: finalClassId,
       class_name: (class_name || interest || "General Enquiry").trim(),      instructor_id: isValidUUID(instructor_id) ? instructor_id : null,
       instructor_name: (instructor_name || "Staff").trim(),
       notes: notes ? notes.trim() : (message ? message.trim() : null),

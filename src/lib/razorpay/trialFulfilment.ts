@@ -201,6 +201,73 @@ export async function ensureTrialInvoice(
   }
 }
 
+/** Find-or-create the real `classes` row for a paid trial slot booking.
+ * Slot-flow trials previously got a virtual class (id=null) that never
+ * appeared on the schedule board. Materializing the row makes the paid
+ * booking visible (and schedulable) like any other class. */
+export async function ensureClassForTrialSlot(
+  service: SupabaseClient,
+  args: {
+    trialDate: string;
+    trialTime: string;
+    classTitle: string;
+    branchId?: string | null;
+    instructorName?: string | null;
+  }
+): Promise<Record<string, unknown> | null> {
+  try {
+    const timeParts = args.trialTime.split(":").map(Number);
+    const timeWithSecs = `${String(timeParts[0] || 0).padStart(2, "0")}:${String(timeParts[1] || 0).padStart(2, "0")}:${String(timeParts[2] || 0).padStart(2, "0")}`;
+    let branchId: string | null = args.branchId || null;
+    if (!branchId) {
+      const { data: main } = await service.from("locations").select("id").eq("slug", "main-studio").maybeSingle();
+      branchId = main?.id || null;
+    }
+    let q = service
+      .from("classes")
+      .select("id,title,instructor,class_date,class_time,max_capacity,location_id")
+      .eq("class_date", args.trialDate)
+      .eq("class_time", timeWithSecs)
+      .order("created_at", { ascending: true })
+      .limit(1);
+    if (branchId) q = q.eq("location_id", branchId);
+    const { data: existing } = await q.maybeSingle();
+    if (existing) return existing as Record<string, unknown>;
+    const { data: typeRow } = await service.from("class_types").select("id").ilike("name", args.classTitle).maybeSingle();
+    const [hh, mm] = timeWithSecs.split(":").map(Number);
+    const endMin = ((hh || 0) * 60 + (mm || 0) + 60) % 1440;
+    const endStr = `${String(Math.floor(endMin / 60)).padStart(2, "0")}:${String(endMin % 60).padStart(2, "0")}:00`;
+    const { data: inserted, error } = await service
+      .from("classes")
+      .insert({
+        title: args.classTitle,
+        class_type_id: typeRow?.id || null,
+        instructor: args.instructorName || "Staff",
+        class_date: args.trialDate,
+        class_time: timeWithSecs,
+        end_time: endStr,
+        category: "Reformer Pilates",
+        max_capacity: 5,
+        duration_minutes: 60,
+        buffer_minutes: 15,
+        location_room: "Studio Room ",
+        status: "scheduled",
+        is_active: true,
+        ...(branchId ? { location_id: branchId } : {}),
+      })
+      .select("id,title,instructor,class_date,class_time,max_capacity,location_id")
+      .maybeSingle();
+    if (error || !inserted) {
+      console.error("[razorpay] ensureClassForTrialSlot insert failed:", error);
+      return null;
+    }
+    return inserted as Record<string, unknown>;
+  } catch (e) {
+    console.error("[razorpay] ensureClassForTrialSlot failed:", e);
+    return null;
+  }
+}
+
 export interface OrderNotes {
   full_name?: string;
   email?: string;
@@ -286,15 +353,27 @@ export async function fulfilTrialFromOrder(
       } else {
         const isEvening = ["16", "17", "18", "19"].some((h) => trialTime.startsWith(h));
         const derivedTitle =
-          n.class_title || (isEvening ? "Evening Reformer" : "Morning Reformer");
-        const { data: staffRow } = await service
+          n.class_title || (isEvening ? "Evening Reformer Group Class" : "Morning Reformer Group Class");
+        const { data: staffCandidates } = await service
           .from("staff_members")
-          .select("id, full_name")
-          .ilike("role", "Trainer")
+          .select("id, full_name, role, designation, specialization")
           .eq("employment_status", "Active")
-          .limit(1)
-          .maybeSingle();
-        cls = {
+          .order("full_name")
+          .limit(50);
+        const staffRow = (staffCandidates || []).find((s: any) => {
+          const role = (s.role || "").toLowerCase();
+          const desig = (s.designation || "").toLowerCase();
+          const spec = (s.specialization || "").toLowerCase();
+          return role.includes("trainer") || desig.includes("trainer") || spec.includes("trainer") || desig.includes("instructor") || role.includes("instructor");
+        }) || null;
+        const realCls = await ensureClassForTrialSlot(service, {
+          trialDate,
+          trialTime: timeWithSecs,
+          classTitle: derivedTitle,
+          branchId: (n.branch_id || "").trim() || null,
+          instructorName: staffRow?.full_name || "Staff",
+        });
+        cls = realCls || {
           id: null,
           title: derivedTitle,
           instructor: staffRow?.full_name || "Staff",
@@ -303,17 +382,27 @@ export async function fulfilTrialFromOrder(
           class_time: timeWithSecs,
           max_capacity: 10,
         };
+        if (realCls && staffRow && !(cls as any).instructor_id) {
+          (cls as any).instructor_id = staffRow.id;
+        }
       }
     }
 
-    // Capacity, re-checked at fulfilment time.
+    // Capacity, re-checked at fulfilment time (bookings + trial holders).
     if (cls?.id) {
       const { data: bookings } = await service
         .from("bookings")
         .select("id")
         .eq("class_id", cls.id)
         .in("booking_status", ["booked", "confirmed", "checked_in", "completed"]);
-      if (bookings && bookings.length >= ((cls.max_capacity as number) ?? 10)) {
+      const trialTimeStr = String(cls.class_time || "");
+      const { data: trialRows } = await service
+        .from("trial_members")
+        .select("id")
+        .or(`class_id.eq.${cls.id},and(trial_date.eq.${cls.class_date},trial_time.eq.${trialTimeStr})`)
+        .in("status", ["Scheduled", "Attended"]);
+      const seatsTaken = (bookings?.length || 0) + (trialRows?.length || 0);
+      if (seatsTaken >= ((cls.max_capacity as number) ?? 10)) {
         return {
           outcome: "rejected",
           reason: "Class is full; paid booking needs manual reconciliation.",

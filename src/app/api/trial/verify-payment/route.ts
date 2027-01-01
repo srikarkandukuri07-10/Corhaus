@@ -4,7 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
 import Razorpay from "razorpay";
 import { rateLimit, getClientIp } from "@/lib/rateLimit";
-import { ensureTrialInvoice } from "@/lib/razorpay/trialFulfilment";
+import { ensureTrialInvoice, ensureClassForTrialSlot } from "@/lib/razorpay/trialFulfilment";
 
 export async function POST(req: Request) {
   try {
@@ -115,7 +115,7 @@ export async function POST(req: Request) {
         cls = slotClass;
       } else {
         const isEvening = ["16", "17", "18", "19"].some((h) => (trial_time as string).startsWith(h));
-        const derivedTitle = (class_name as string) || (isEvening ? "Evening Reformer" : "Morning Reformer");
+        const derivedTitle = (class_name as string) || (isEvening ? "Evening Reformer Group Class" : "Morning Reformer Group Class");
         const { data: staffCandidates } = await service.from("staff_members").select("id, full_name, role, designation, specialization").eq("employment_status", "Active").order("full_name").limit(50);
         const staffRow = (staffCandidates || []).find((s: any) => {
           const role = (s.role || "").toLowerCase();
@@ -123,13 +123,30 @@ export async function POST(req: Request) {
           const spec = (s.specialization || "").toLowerCase();
           return role.includes("trainer") || desig.includes("trainer") || spec.includes("trainer") || desig.includes("instructor") || role.includes("instructor");
         }) || null;
-        cls = { id: null, title: derivedTitle, instructor: staffRow?.full_name || "Staff", instructor_id: staffRow?.id || null, class_date: trial_date, class_time: timeWithSecs, max_capacity: 10 };
+        let slotBranchId: string | null = null;
+        try {
+          const slug = typeof body.branch === "string" ? body.branch.trim().toLowerCase() : "";
+          if (slug) {
+            const { data: loc } = await service.from("locations").select("id").eq("slug", slug).eq("status", "active").maybeSingle();
+            if (loc) slotBranchId = loc.id;
+          }
+        } catch {}
+        const realCls = await ensureClassForTrialSlot(service, {
+          trialDate: trial_date as string,
+          trialTime: timeWithSecs,
+          classTitle: derivedTitle,
+          branchId: slotBranchId,
+          instructorName: staffRow?.full_name || "Staff",
+        });
+        cls = realCls || { id: null, title: derivedTitle, instructor: staffRow?.full_name || "Staff", instructor_id: staffRow?.id || null, class_date: trial_date, class_time: timeWithSecs, max_capacity: 10 };
+        if (realCls && staffRow && !cls.instructor_id) cls.instructor_id = staffRow.id;
       }
     }
 
     if (cls?.id) {
       const { data: bookings } = await service.from("bookings").select("id").eq("class_id", cls.id).in("booking_status", ["booked", "confirmed", "checked_in", "completed"]);
-      if (bookings && bookings.length >= (cls.max_capacity ?? 10)) {
+      const { data: trialRows } = await service.from("trial_members").select("id").or(`class_id.eq.${cls.id},and(trial_date.eq.${cls.class_date},trial_time.eq.${cls.class_time})`).in("status", ["Scheduled", "Attended"]);
+      if ((bookings?.length || 0) + (trialRows?.length || 0) >= (cls.max_capacity ?? 10)) {
         return NextResponse.json({ error: "Class is now full" }, { status: 400 });
       }
     }

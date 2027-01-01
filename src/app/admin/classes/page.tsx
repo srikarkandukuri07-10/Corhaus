@@ -80,6 +80,19 @@ interface BookingRecord {
   } | null;
 }
 
+interface TrialRecord {
+  id: string;
+  full_name: string;
+  phone_number: string | null;
+  email: string | null;
+  trial_date: string;
+  trial_time: string;
+  class_id: string | null;
+  class_name: string | null;
+  status: string;
+  payment_status: string | null;
+}
+
 interface MemberOption {
   id: string;
   full_name: string;
@@ -137,6 +150,7 @@ export default function AdminClassesModulePage() {
   const [sessions, setSessions] = useState<ScheduledSession[]>([]);
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
   const [membersList, setMembersList] = useState<MemberOption[]>([]);
+  const [trials, setTrials] = useState<TrialRecord[]>([]);
   
   const [loading, setLoading] = useState(true);
   const isInitialLoadRef = useRef(true);
@@ -327,6 +341,7 @@ export default function AdminClassesModulePage() {
       let profilesList: any[] | null = null;
       let apiSucceeded = false;
       let bookingsViaApi: any[] | null = null;
+      let trialsData: any[] | null = null;
       try {
         const { data: { session } } = await supabase.auth.getSession();
         const headers: Record<string, string> = {};
@@ -343,6 +358,7 @@ export default function AdminClassesModulePage() {
           memData = json.members;
           plansData = json.plans;
           profilesList = json.profiles;
+          if (Array.isArray(json.trials)) trialsData = json.trials;
           apiSucceeded = true;
         }
         if (bkRes.ok) {
@@ -369,6 +385,14 @@ export default function AdminClassesModulePage() {
         memData = memRes.data;
         plansData = plansRes.data;
         profilesList = profRes.data;
+        try {
+          const winFrom = new Date(Date.now() - 30 * 86400000).toISOString().split("T")[0];
+          const winTo = new Date(Date.now() + 90 * 86400000).toISOString().split("T")[0];
+          let trQ = supabase.from("trial_members").select("id,full_name,phone_number,email,trial_date,trial_time,class_id,class_name,status,payment_status").gte("trial_date", winFrom).lte("trial_date", winTo).in("status", ["Scheduled", "Attended"]);
+          if (loc) trQ = trQ.eq("location_id", loc);
+          const trRes = await trQ;
+          if (!trRes.error) trialsData = trRes.data;
+        } catch {}
       }
 
       // Build member lookup maps (used in both API-path and fallback-path)
@@ -419,6 +443,7 @@ export default function AdminClassesModulePage() {
         if (ctData) setClassTypes(ctData as ClassType[]);
         if (sessData) setSessions(sessData as ScheduledSession[]);
         setBookings(enrichedBookings as BookingRecord[]);
+        if (trialsData) setTrials(trialsData as TrialRecord[]);
         setMembersList(membersWithPlans as any[]);
         if (isInitialLoadRef.current) {
           setLoading(false);
@@ -447,6 +472,7 @@ export default function AdminClassesModulePage() {
       .on("postgres_changes", { event: "*", schema: "public", table: "classes" }, () => scheduleReload())
       .on("postgres_changes", { event: "*", schema: "public", table: "bookings" }, () => scheduleReload())
       .on("postgres_changes", { event: "*", schema: "public", table: "class_types" }, () => scheduleReload())
+      .on("postgres_changes", { event: "*", schema: "public", table: "trial_members" }, () => scheduleReload())
       .subscribe();
 
     return () => {
@@ -480,7 +506,47 @@ export default function AdminClassesModulePage() {
     };
   }, [classTypes, sessions, bookings]);
 
-  // ─── BOOKING COUNTS MAP PER SESSION ─────────────────────────────────────────
+  // ─── TRIAL MEMBERS PER SESSION ────────────────────────────────────────────
+  // Trial bookings have no `bookings` row (prospects aren't members yet), so
+  // trials are matched onto sessions here: by class_id when set, else by
+  // date+time slot (first matching session). A trial whose person already has
+  // a real booking for the same session is not double-counted.
+  const visibleTrialsBySession = useMemo(() => {
+    const map: Record<string, TrialRecord[]> = {};
+    const sessionIds = new Set(sessions.map((s) => s.id));
+    const firstBySlot: Record<string, string> = {};
+    sessions.forEach((s) => {
+      const k = `${s.class_date}|${String(s.class_time).slice(0, 5)}`;
+      if (!firstBySlot[k]) firstBySlot[k] = s.id;
+    });
+    const bookedEmails: Record<string, Set<string>> = {};
+    const bookedPhones: Record<string, Set<string>> = {};
+    bookings.forEach((b) => {
+      if (b.booking_status === "cancelled" || b.booking_status === "waitlisted") return;
+      const cId = b.class_id || b.classes?.id;
+      if (!cId) return;
+      const email = (b.approved_members?.email || "").toLowerCase();
+      const phone = (b.approved_members?.phone_number || "").replace(/\D/g, "");
+      if (email) (bookedEmails[cId] ||= new Set()).add(email);
+      if (phone) (bookedPhones[cId] ||= new Set()).add(phone);
+    });
+    trials.forEach((t) => {
+      let sid: string | undefined;
+      if (t.class_id && sessionIds.has(t.class_id)) sid = t.class_id;
+      else sid = firstBySlot[`${t.trial_date}|${String(t.trial_time || "").slice(0, 5)}`];
+      if (!sid) return;
+      const email = (t.email || "").toLowerCase();
+      const phone = (t.phone_number || "").replace(/\D/g, "");
+      if (email && bookedEmails[sid]?.has(email)) return;
+      if (phone && bookedPhones[sid]?.has(phone)) return;
+      (map[sid] ||= []).push(t);
+    });
+    return map;
+  }, [sessions, bookings, trials]);
+
+  const trialCountForSession = (sessionId: string) => visibleTrialsBySession[sessionId]?.length || 0;
+
+  // ─── BOOKING COUNTS MAP PER SESSION (bookings + visible trials) ──────────
   const sessionBookingCountMap = useMemo(() => {
     const map: Record<string, number> = {};
     bookings.forEach((b) => {
@@ -489,8 +555,11 @@ export default function AdminClassesModulePage() {
         if (cId) map[cId] = (map[cId] || 0) + 1;
       }
     });
+    Object.entries(visibleTrialsBySession).forEach(([sid, list]) => {
+      map[sid] = (map[sid] || 0) + list.length;
+    });
     return map;
-  }, [bookings]);
+  }, [bookings, visibleTrialsBySession]);
 
   // ─── HANDLERS ──────────────────────────────────────────────────────────────
   const handleOpenCreateClassType = () => {
@@ -1242,6 +1311,7 @@ export default function AdminClassesModulePage() {
                       .sort((a, b) => a.class_time.localeCompare(b.class_time))
                       .map((s) => {
                         const booked = sessionBookingCountMap[s.id] || 0;
+                        const trialCount = trialCountForSession(s.id);
                         const isFull = booked >= s.max_capacity;
                         return (
                           <div
@@ -1264,6 +1334,9 @@ export default function AdminClassesModulePage() {
                                   {formatTime(s.class_time)} &bull; {s.instructor}
                                 </p>
                                 <p className="text-[11px] text-fg-4 mt-0.5">{s.location_room}</p>
+                                {trialCount > 0 && (
+                                  <p className="text-[11px] font-bold text-amber-600 mt-0.5">{trialCount} trial member{trialCount !== 1 ? "s" : ""} booked</p>
+                                )}
                               </div>
                               <div className="text-right flex-shrink-0">
                                 <p className={`text-xs font-extrabold ${booked >= s.max_capacity ? "text-amber-500" : "text-accent"}`}>
@@ -1378,6 +1451,7 @@ export default function AdminClassesModulePage() {
                               <div className="space-y-1">
                                 {matchedSessions.map((s) => {
                                   const booked = sessionBookingCountMap[s.id] || 0;
+                                  const trialCount = trialCountForSession(s.id);
                                   const isFull = booked >= s.max_capacity;
                                   const endTime = s.end_time
                                     ? s.end_time.slice(0, 5)
@@ -1411,6 +1485,9 @@ export default function AdminClassesModulePage() {
                                         </span>
                                         <span className="text-[10px] font-bold leading-none">
                                           {booked}/{s.max_capacity}
+                                          {trialCount > 0 ? (
+                                            <span className="text-amber-300"> · {trialCount} trial{trialCount !== 1 ? "s" : ""}</span>
+                                          ) : null}
                                           {s.status === "cancelled" ? (
                                             <span className="font-bold text-red-200"> · CANCELLED</span>
                                           ) : isFull ? (
@@ -1956,10 +2033,11 @@ export default function AdminClassesModulePage() {
 
             {/* Booked Members List */}
             <div className="flex-1 overflow-y-auto min-h-[150px] space-y-3">
-              <h4 className="text-xs font-bold text-fg-2 uppercase tracking-wider">Booked Members ({bookings.filter(b => b.class_id === selectedSessionForDetail.id && b.booking_status !== 'cancelled').length})</h4>
+              <h4 className="text-xs font-bold text-fg-2 uppercase tracking-wider">Booked Members ({bookings.filter(b => b.class_id === selectedSessionForDetail.id && b.booking_status !== 'cancelled').length + trialCountForSession(selectedSessionForDetail.id)})</h4>
               {(() => {
                 const sessionBookings = bookings.filter(b => b.class_id === selectedSessionForDetail.id && b.booking_status !== 'cancelled');
-                if (sessionBookings.length === 0) {
+                const sessionTrials = visibleTrialsBySession[selectedSessionForDetail.id] || [];
+                if (sessionBookings.length === 0 && sessionTrials.length === 0) {
                   return (
                     <div className="py-8 text-center text-xs text-fg-4 bg-surface-2/50 border border-dashed border-line-2 rounded-2xl">
                       No members are booked for this session yet.
@@ -1998,6 +2076,18 @@ export default function AdminClassesModulePage() {
                             <option value="late">Late</option>
                           </select>
                         </div>
+                      </div>
+                    ))}
+                    {sessionTrials.map((t) => (
+                      <div key={t.id} className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-2xl flex items-center justify-between text-xs shadow-2xs">
+                        <div>
+                          <p className="font-extrabold text-fg flex items-center gap-2">
+                            {t.full_name}
+                            <span className="px-2 py-0.5 rounded-md bg-amber-500 text-white text-[9px] font-extrabold uppercase tracking-wide">Trial Member</span>
+                          </p>
+                          <p className="text-[10px] text-fg-4 mt-0.5">{t.phone_number || t.email || "No contact info"}</p>
+                        </div>
+                        <span className="px-2 py-1 rounded-full bg-amber-500/15 text-amber-700 border border-amber-500/30 text-[10px] font-extrabold uppercase">{t.status}</span>
                       </div>
                     ))}
                   </div>

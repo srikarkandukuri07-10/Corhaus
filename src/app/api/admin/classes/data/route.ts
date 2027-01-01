@@ -39,6 +39,16 @@ export async function GET(req: Request) {
       ? await service.from("bookings").select("id,class_id,member_id,booking_status,attendance_status,checked_in_at,cancelled_at,created_at,location_id").eq("location_id", locationId).in("class_id", sessionIds).order("created_at", { ascending: false })
       : { data: [] as any[] };
 
+    // Paid/upcoming trials in the same window — rendered on the board by the
+    // classes page + dashboard roster (prospects have no bookings rows).
+    const { data: trialsData } = await service
+      .from("trial_members")
+      .select("id,full_name,phone_number,email,trial_date,trial_time,class_id,class_name,status,payment_status")
+      .eq("location_id", locationId)
+      .gte("trial_date", winFrom)
+      .lte("trial_date", winTo)
+      .in("status", ["Scheduled", "Attended"]);
+
     if (ctRes.error) return NextResponse.json({ error: ctRes.error.message }, { status: 400 });
     if (sessRes.error) return NextResponse.json({ error: sessRes.error.message }, { status: 400 });
 
@@ -49,6 +59,7 @@ export async function GET(req: Request) {
       plans: plansRes.data || [],
       profiles: profRes.data || [],
       bookings: bookingsRes.data || [],
+      trials: trialsData || [],
     });
   } catch (err: any) {
     return NextResponse.json({ error: err.message || "Internal server error" }, { status: 500 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useTransition } from "react";
+import { useEffect, useState, useCallback, useTransition, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatDate, formatTime, isClassStarted } from "@/lib/date-utils";
 
@@ -72,6 +72,9 @@ export default function AdminDashboard() {
   const [bookings, setBookings] = useState<BookingWithProfile[]>([]);
   const [attended, setAttended] = useState<AttendanceWithProfile[]>([]);
   const [bookingsCountMap, setBookingsCountMap] = useState<Record<string, number>>({});
+  const [allTrials, setAllTrials] = useState<any[]>([]);
+  const trialsRef = useRef<any[]>([]);
+  const classesRef = useRef<ClassData[]>([]);
   const [markingAttendanceId, setMarkingAttendanceId] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<{ id: string; text: string; success: boolean } | null>(null);
   
@@ -91,6 +94,8 @@ export default function AdminDashboard() {
   const [attendanceLoading, setAttendanceLoading] = useState(false);
 
   const supabase = createClient();
+  useEffect(() => { trialsRef.current = allTrials; }, [allTrials]);
+  useEffect(() => { classesRef.current = classes; }, [classes]);
   const [, startTransition] = useTransition();
 
   // Load KPI metrics and classes dynamically from Supabase
@@ -99,6 +104,7 @@ export default function AdminDashboard() {
       setLoading(true);
       const todayStr = getTodayIstString();
       let bMap: Record<string, number> = {};
+      let trialsList: any[] = [];
 
       // Shared session + KPI fetch kicked off concurrently with classes fetch
       const { data: { session } } = await supabase.auth.getSession();
@@ -114,6 +120,7 @@ export default function AdminDashboard() {
         if (apiRes.ok) {
           const json = await apiRes.json();
           classData = json.sessions || json.data || [];
+          if (Array.isArray(json.trials)) trialsList = json.trials;
           if (Array.isArray(json.bookings)) {
             json.bookings.forEach((b: any) => {
               if (b.class_id && b.booking_status !== "cancelled") {
@@ -128,6 +135,10 @@ export default function AdminDashboard() {
         const res = await supabase.from("classes").select("*").order("class_date", { ascending: true }).order("class_time", { ascending: true });
         classData = res.data;
         classError = res.error;
+        try {
+          const { data: trData } = await supabase.from("trial_members").select("id,full_name,phone_number,email,trial_date,trial_time,class_id,class_name,status,payment_status").in("status", ["Scheduled", "Attended"]);
+          if (Array.isArray(trData)) trialsList = trData;
+        } catch {}
       }
 
       if (classError) {
@@ -214,7 +225,22 @@ export default function AdminDashboard() {
         } catch {}
       }
 
+      // Add trial holders to the per-class counts (they have no bookings rows)
+      if (trialsList.length && classData) {
+        const ids = new Set<string>((classData as any[]).map((c: any) => c.id));
+        const firstBySlot: Record<string, string> = {};
+        (classData as any[]).forEach((c: any) => {
+          const k = `${c.class_date}|${String(c.class_time).slice(0, 5)}`;
+          if (!firstBySlot[k]) firstBySlot[k] = c.id;
+        });
+        trialsList.forEach((t: any) => {
+          const sid = t.class_id && ids.has(t.class_id) ? t.class_id : firstBySlot[`${t.trial_date}|${String(t.trial_time || "").slice(0, 5)}`];
+          if (sid) bMap[sid] = (bMap[sid] || 0) + 1;
+        });
+      }
+
       startTransition(() => {
+        setAllTrials(trialsList);
         setClasses(upcomingClasses);
         setTodaysClassesCount(todayCount);
         setBookingsCountMap(bMap);
@@ -287,13 +313,48 @@ export default function AdminDashboard() {
         const unattendedBookings = classBookings.filter((b: any) => !isAttended(b));
         const attendedBookings = classBookings.filter((b: any) => isAttended(b));
 
-        setBookings(unattendedBookings);
-        setAttended(attendedBookings);
+        // Trial holders for this class (no bookings rows): class_id match, else
+        // date+time slot match. Skip anyone who already has a real booking.
+        const sess = classesRef.current.find((c) => c.id === classId);
+        const bookedEmails = new Set<string>();
+        const bookedPhones = new Set<string>();
+        classBookings.forEach((b: any) => {
+          const em = (b.approved_members?.email || b.profiles?.email || "").toLowerCase();
+          const ph = (b.approved_members?.phone_number || b.profiles?.phone_number || "").replace(/\D/g, "");
+          if (em) bookedEmails.add(em);
+          if (ph) bookedPhones.add(ph);
+        });
+        const sessionTrials = (trialsRef.current || []).filter((t: any) => {
+          const match = t.class_id
+            ? t.class_id === classId
+            : !!sess && t.trial_date === sess.class_date && String(t.trial_time || "").slice(0, 5) === String(sess.class_time).slice(0, 5);
+          if (!match) return false;
+          const em = (t.email || "").toLowerCase();
+          const ph = (t.phone_number || "").replace(/\D/g, "");
+          if (em && bookedEmails.has(em)) return false;
+          if (ph && bookedPhones.has(ph)) return false;
+          return true;
+        });
+        const trialAsBooking = (t: any) => ({
+          id: t.id,
+          is_trial: true,
+          trial_status: t.status,
+          booking_status: t.status === "Attended" ? "checked_in" : "booked",
+          created_at: "",
+          member_id: t.id,
+          approved_members: { id: t.id, full_name: t.full_name, email: t.email || "", phone_number: t.phone_number || "" },
+          profiles: null,
+        });
+        const bookedTrials = sessionTrials.filter((t: any) => t.status !== "Attended").map(trialAsBooking);
+        const attendedTrials = sessionTrials.filter((t: any) => t.status === "Attended").map(trialAsBooking);
 
-        // Keep capacity count strictly in sync with valid bookings
+        setBookings([...unattendedBookings, ...bookedTrials]);
+        setAttended([...attendedBookings, ...attendedTrials]);
+
+        // Keep capacity count strictly in sync with valid bookings + trials
         setBookingsCountMap((prev) => ({
           ...prev,
-          [classId]: classBookings.length,
+          [classId]: classBookings.length + sessionTrials.length,
         }));
       } catch (err) {
         console.error("loadRoster error:", err);
@@ -309,7 +370,7 @@ export default function AdminDashboard() {
   const loadAttendance = loadRoster;
 
   const handleMarkAsAttended = async (booking: any) => {
-    if (!selectedClass || markingAttendanceId) return;
+    if (!selectedClass || markingAttendanceId || (booking as any)?.is_trial) return;
     setMarkingAttendanceId(booking.id);
     setActionNotice(null);
 
@@ -402,6 +463,11 @@ export default function AdminDashboard() {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "attendance" },
+        () => scheduleReload()
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "trial_members" },
         () => scheduleReload()
       )
       .on(
@@ -914,6 +980,11 @@ export default function AdminDashboard() {
                           </div>
 
                           <div className="flex items-center gap-2 shrink-0">
+                            {(b as any).is_trial && (
+                              <span className="admin-badge bg-amber-500/15 text-amber-700 border border-amber-500/30">
+                                Trial Member
+                              </span>
+                            )}
                             <span className="admin-badge bg-accent/10 text-accent border border-accent/20">
                               BOOKED
                             </span>
@@ -921,7 +992,7 @@ export default function AdminDashboard() {
                         </div>
 
                         {/* Manual Attendance Override - only shown at or after class start time */}
-                        {hasClassStarted && (
+                        {hasClassStarted && !(b as any).is_trial && (
                           <div className="pt-2 border-t border-line/60 flex items-center justify-between gap-2">
                             <span className="text-[11px] text-fg-3 font-medium">
                               Present but missed attendance?
@@ -937,6 +1008,12 @@ export default function AdminDashboard() {
                             >
                               {markingAttendanceId === b.id ? "Marking..." : "Mark as Attended"}
                             </button>
+                          </div>
+                        )}
+
+                        {(b as any).is_trial && hasClassStarted && (
+                          <div className="pt-2 border-t border-line/60 text-[11px] text-fg-3 font-medium">
+                            Trial member — mark attendance from the Trial Members page.
                           </div>
                         )}
 
@@ -983,9 +1060,16 @@ export default function AdminDashboard() {
                             <p className="text-[11px] text-fg-3 truncate">{memberEmail || "No email"}</p>
                           </div>
                         </div>
-                        <span className="admin-badge bg-emerald-500/20 text-emerald-700 border border-emerald-500/30 shrink-0">
-                          ATTENDED
-                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {(a as any).is_trial && (
+                            <span className="admin-badge bg-amber-500/15 text-amber-700 border border-amber-500/30">
+                              Trial Member
+                            </span>
+                          )}
+                          <span className="admin-badge bg-emerald-500/20 text-emerald-700 border border-emerald-500/30">
+                            ATTENDED
+                          </span>
+                        </div>
                       </div>
                     );
                   })}
