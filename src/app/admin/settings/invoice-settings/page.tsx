@@ -84,7 +84,7 @@ export function SettingsSidebar() {
       items: [
         { label: "Business Profile", href: "/admin/settings/business-profile", active: pathname.includes("business-profile") || pathname === "/admin/settings" },
         { label: "Invoice Settings", href: "/admin/settings/invoice-settings", active: pathname.includes("invoice-settings") },
-        { label: "Payment Surcharges", href: "/admin/settings/payment-surcharges", active: pathname.includes("payment-surcharges") },
+        { label: "Platform Fee", href: "/admin/settings/payment-surcharges", active: pathname.includes("payment-surcharges") },
       ],
     },
     {

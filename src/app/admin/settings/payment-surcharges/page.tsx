@@ -48,7 +48,7 @@ export default function PaymentSurchargesPage() {
       return typeof v !== "number" || Number.isNaN(v) || v < 0 || v > 30;
     });
     if (invalid) {
-      setError("Please enter a surcharge between 0% and 30% for every payment method.");
+      setError("Please enter a platform fee between 0% and 30% for every payment method.");
       setSaving(false);
       return;
     }
@@ -64,7 +64,7 @@ export default function PaymentSurchargesPage() {
         throw new Error(data.error || "Failed to save settings.");
       }
       setForm({ ...DEFAULT_SETTINGS, ...data.settings });
-      setSaveSuccess("Payment surcharges saved.");
+      setSaveSuccess("Platform fees saved.");
       setTimeout(() => setSaveSuccess(null), 4000);
     } catch (err: any) {
       setError(err.message || "Failed to save settings. Please try again.");
@@ -79,7 +79,7 @@ export default function PaymentSurchargesPage() {
 
       <main className="flex-1 space-y-6 min-w-0">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-fg truncate">Payment Surcharges</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-fg truncate">Platform Fee</h1>
           <p className="text-xs text-fg-4 mt-0.5 break-words">
             Extra percentage added to the bill based on how the member pays
           </p>
@@ -113,7 +113,7 @@ export default function PaymentSurchargesPage() {
         ) : (
           <form onSubmit={handleSave} className="space-y-6">
             <div className="bg-surface rounded-2xl border border-line p-5 sm:p-6">
-              <h3 className="text-base font-bold text-fg">Surcharge by Payment Method</h3>
+              <h3 className="text-base font-bold text-fg">Platform Fee by Payment Method</h3>
               <p className="text-xs text-fg-4 mt-0.5">Set 0% for no extra charge on that method.</p>
 
               <div className="mt-4 divide-y divide-line">
