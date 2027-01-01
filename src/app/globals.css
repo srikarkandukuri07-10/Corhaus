@@ -301,6 +301,27 @@ td {
   animation: slideUp 0.34s cubic-bezier(0.2, 0, 0, 1) backwards;
 }
 
+@keyframes boardSlideNext {
+  from { transform: translateX(36px); }
+  to { transform: translateX(0); }
+}
+
+@keyframes boardSlidePrev {
+  from { transform: translateX(-36px); }
+  to { transform: translateX(0); }
+}
+
+/* Schedule board day/week navigation: content slides in from the direction
+   of travel (next = from right, prev = from left). Transform only — no fade.
+   `backwards` fill so no transform lingers (containing-block hazard above). */
+.board-slide-next {
+  animation: boardSlideNext 0.32s cubic-bezier(0.2, 0, 0, 1) backwards;
+}
+
+.board-slide-prev {
+  animation: boardSlidePrev 0.32s cubic-bezier(0.2, 0, 0, 1) backwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -129,14 +129,6 @@ const TIME_SLOTS = [
   "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00", "21:00"
 ];
 
-function formatSlotHour(time24: string): string {
-  const [hStr] = time24.split(":");
-  const h = parseInt(hStr, 10);
-  const ampm = h >= 12 ? "PM" : "AM";
-  const displayH = h % 12 || 12;
-  return `${displayH}:00 ${ampm}`;
-}
-
 export default function AdminClassesModulePage() {
   const { hasPerm } = usePermissions();
   const [activeTab, setActiveTab] = useState<"class_types" | "schedule" | "sessions" | "holidays">("schedule");
@@ -144,6 +136,7 @@ export default function AdminClassesModulePage() {
   const [weekOffset, setWeekOffset] = useState(0);
   const [mobileDayOffset, setMobileDayOffset] = useState(0);
   const [monthOffset, setMonthOffset] = useState(0);
+  const [navDirection, setNavDirection] = useState<"next" | "prev" | "none">("none");
   
   // Realtime Supabase Data
   const [classTypes, setClassTypes] = useState<ClassType[]>([]);
@@ -268,17 +261,43 @@ export default function AdminClassesModulePage() {
     return `${start} – ${end}`;
   }, [currentWeekDays]);
 
-  // Board rows: standard timetable hours (7–11 AM, 4–7 PM starts) plus any
-  // extra hour that actually has a session — keeps the board fitting the
-  // screen with no inner scrolling on typical laptops.
-  const boardSlots = useMemo(() => {
-    const hours = new Set<number>([7, 8, 9, 10, 11, 16, 17, 18, 19]);
-    sessions.forEach((s) => {
-      const h = parseInt(String(s.class_time || "").slice(0, 2), 10);
-      if (!Number.isNaN(h)) hours.add(h);
-    });
-    return [...hours].sort((a, b) => a - b).map((h) => `${String(h).padStart(2, "0")}:00`);
-  }, [sessions]);
+  // Board model: sessions grouped by class title (e.g. Morning / Evening
+  // Reformer), each group listing its start times as rows. Times come from
+  // every loaded session with that title so the rows stay stable week to
+  // week; groups are ordered by their earliest start.
+  const boardGroups = useMemo(() => {
+    const weekStart = currentWeekDays[0]?.isoDate || "";
+    const weekEnd = currentWeekDays[6]?.isoDate || "";
+    const titlesInWeek = [...new Set(
+      sessions.filter((s) => s.class_date >= weekStart && s.class_date <= weekEnd).map((s) => s.title)
+    )];
+    const groups = titlesInWeek
+      .map((title) => {
+        const times = [...new Set(
+          sessions.filter((s) => s.title === title).map((s) => String(s.class_time || "").slice(0, 5))
+        )].filter(Boolean).sort();
+        return { title, times };
+      })
+      .filter((g) => g.times.length > 0);
+    groups.sort((a, b) => a.times[0].localeCompare(b.times[0]) || a.title.localeCompare(b.title));
+    return groups;
+  }, [sessions, currentWeekDays]);
+
+  // End label for a board row's time range (from any loaded session of the
+  // same title+start; falls back to a 60-minute duration).
+  const slotEndLabel = (title: string, start: string) => {
+    const rep = sessions.find((s) => s.title === title && String(s.class_time).slice(0, 5) === start);
+    if (rep?.end_time) return formatTime(rep.end_time);
+    const [h, m] = start.split(":").map(Number);
+    const end = (h * 60 + (m || 0) + (rep?.duration_minutes || 60)) % 1440;
+    return formatTime(`${String(Math.floor(end / 60)).padStart(2, "0")}:${String(end % 60).padStart(2, "0")}`);
+  };
+
+  // Slide animation for ←/→ navigation: remount key changes per position,
+  // direction picks slide-from-right (next) or slide-from-left (prev).
+  const boardAnimKey = `${calendarView}|${weekOffset}|${monthOffset}|${mobileDayOffset}`;
+  const boardAnimClass =
+    navDirection === "next" ? "board-slide-next" : navDirection === "prev" ? "board-slide-prev" : "";
 
   // ─── MOBILE DAY VIEW: single-day focus derived from week grid ─────────────
   const mobileSelectedDay = useMemo(() => {
@@ -1205,6 +1224,7 @@ export default function AdminClassesModulePage() {
               <div className="flex items-center gap-2 min-w-0">
                 <button
                   onClick={() => {
+                    setNavDirection("prev");
                     if (calendarView === "month") setMonthOffset((p) => p - 1);
                     else if (calendarView === "day") setMobileDayOffset((p) => Math.max(p - 1, 0));
                     else setWeekOffset((prev) => prev - 1);
@@ -1215,9 +1235,9 @@ export default function AdminClassesModulePage() {
                 </button>
                 <button
                   onClick={() => {
-                    if (calendarView === "month") setMonthOffset(0);
-                    else if (calendarView === "day") setMobileDayOffset(0);
-                    else setWeekOffset(0);
+                    if (calendarView === "month") { setNavDirection(monthOffset > 0 ? "prev" : monthOffset < 0 ? "next" : "none"); setMonthOffset(0); }
+                    else if (calendarView === "day") { setNavDirection(mobileDayOffset > 0 ? "prev" : "none"); setMobileDayOffset(0); }
+                    else { setNavDirection(weekOffset > 0 ? "prev" : weekOffset < 0 ? "next" : "none"); setWeekOffset(0); }
                   }}
                   className="px-3.5 py-2 rounded-xl bg-accent text-white font-bold text-xs hover:bg-accent-2 transition-colors shadow-xs"
                 >
@@ -1225,6 +1245,7 @@ export default function AdminClassesModulePage() {
                 </button>
                 <button
                   onClick={() => {
+                    setNavDirection("next");
                     if (calendarView === "month") setMonthOffset((p) => p + 1);
                     else if (calendarView === "day") setMobileDayOffset((p) => Math.min(p + 1, 6));
                     else setWeekOffset((prev) => prev + 1);
@@ -1246,7 +1267,7 @@ export default function AdminClassesModulePage() {
                   {(["day", "week", "month"] as const).map((v) => (
                     <button
                       key={v}
-                      onClick={() => setCalendarView(v)}
+                      onClick={() => { setCalendarView(v); setNavDirection("none"); }}
                       className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] font-bold uppercase transition-all ${
                         calendarView === v
                           ? "bg-accent text-white shadow-xs"
@@ -1277,7 +1298,7 @@ export default function AdminClassesModulePage() {
                   return (
                     <button
                       key={day.isoDate}
-                      onClick={() => setMobileDayOffset(currentWeekDays.indexOf(day))}
+                      onClick={() => { const idx = currentWeekDays.indexOf(day); setNavDirection(idx > mobileDayOffset ? "next" : idx < mobileDayOffset ? "prev" : "none"); setMobileDayOffset(idx); }}
                       className={`flex flex-col items-center px-3 py-2 rounded-2xl border text-[10px] font-bold whitespace-nowrap transition-all ${
                         isSelected
                           ? "bg-accent text-white border-accent shadow-sm"
@@ -1296,7 +1317,7 @@ export default function AdminClassesModulePage() {
           </div>
 
           {/* ── MOBILE / DAY VIEW: single-day session list ── */}
-          <div className={`${calendarView === "day" ? "block" : calendarView === "week" ? "lg:hidden" : "hidden"} bg-surface rounded-3xl border border-line shadow-md p-4 sm:p-5 space-y-4`}>
+          <div key={`day-${boardAnimKey}`} className={`${calendarView === "day" ? "block" : calendarView === "week" ? "lg:hidden" : "hidden"} bg-surface rounded-3xl border border-line shadow-md p-4 sm:p-5 space-y-4 ${boardAnimClass}`}>
               {mobileSelectedDay && (
                 <>
                   <div className="flex items-center justify-between">
@@ -1380,139 +1401,138 @@ export default function AdminClassesModulePage() {
           </div>
 
           {/* ── DESKTOP WEEKLY TIME GRID (lg+ only; mobile uses the day list above) ── */}
-          <div className={`${calendarView === "week" ? "hidden lg:block" : "hidden"} bg-surface rounded-xl border border-line shadow-md overflow-x-auto`}>
+          <div key={`week-${boardAnimKey}`} className={`${calendarView === "week" ? "hidden lg:block" : "hidden"} bg-surface rounded-xl border border-line shadow-md overflow-x-auto ${boardAnimClass}`}>
             <div className="min-w-[900px]">
               {/* Day Columns Header Row */}
-              <div className="grid grid-cols-[64px_repeat(7,1fr)] border-b border-line bg-surface-2 text-center sticky top-0 z-10">
-                <div className="px-1 py-2 text-[11px] font-bold text-fg-4 border-r border-line uppercase flex items-center justify-center">
-                  Time
+              <div className="grid grid-cols-[168px_repeat(7,1fr)] border-b border-line bg-surface-2 sticky top-0 z-10">
+                <div className="px-4 py-2.5 text-[11px] font-extrabold text-fg-3 uppercase tracking-wide border-r border-line flex items-center">
+                  Class &amp; Time
                 </div>
                 {currentWeekDays.map((day) => (
                   <div
                     key={day.isoDate}
-                    className={`py-1.5 px-1 border-r border-line last:border-r-0 flex flex-col items-center justify-center transition-colors ${
+                    className={`py-2 px-1 border-r border-line last:border-r-0 flex flex-col items-center justify-center transition-colors ${
                       day.isToday ? "bg-accent/10" : ""
                     }`}
                   >
                     <span className="text-[10px] font-bold text-fg-3 uppercase leading-none">{day.dayName}</span>
-                    <span
-                      className={`w-7 h-7 rounded-full flex items-center justify-center text-[13px] font-black mt-0.5 ${
-                        day.isToday
-                          ? "bg-accent text-white shadow-md shadow-accent/30"
-                          : "text-fg"
-                      }`}
-                    >
-                      {day.dayNum}
-                    </span>
+                    {day.isToday ? (
+                      <span className="w-7 h-7 rounded-full bg-accent text-white shadow-md shadow-accent/30 flex items-center justify-center text-[13px] font-black mt-0.5">
+                        {day.dayNum}
+                      </span>
+                    ) : (
+                      <span className="text-[15px] font-extrabold text-fg mt-0.5 leading-none">{day.dayNum}</span>
+                    )}
                   </div>
                 ))}
               </div>
 
-              {/* Time Slot Rows */}
-              <div className="divide-y divide-line">
-                {boardSlots.map((slot) => {
-                  const displayTimeLabel = formatSlotHour(slot);
-                  const slotHourPrefix = slot.substring(0, 2);
-
-                  return (
-                    <div key={slot} className="grid grid-cols-[64px_repeat(7,1fr)] h-[38px]">
-                      {/* Left Time Column */}
-                      <div className="px-1 py-1 text-[11px] font-bold text-fg-4 border-r border-line bg-surface-2/60 text-center flex items-center justify-center">
-                        {displayTimeLabel}
-                      </div>
-
-                      {/* 7 Day Grid Cells */}
-                      {currentWeekDays.map((day) => {
-                        const matchedSessions = sessions.filter(
-                          (s) => s.class_date === day.isoDate && s.class_time.startsWith(slotHourPrefix)
-                        );
-
-                        return (
-                          <div
-                            key={day.isoDate}
-                            onClick={() => {
-                              if (matchedSessions.length === 0) {
-                                setSessDate(day.isoDate);
-                                setSessTime(slot);
-                                setShowScheduleModal(true);
-                              }
-                            }}
-                            className={`p-1 border-r border-line last:border-r-0 relative group transition-colors hover:bg-surface-2 overflow-hidden ${
-                              day.isToday ? "bg-accent/3" : ""
-                            }`}
-                          >
-                            {matchedSessions.length === 0 ? (
-                              <div className="w-full h-full min-h-[38px] rounded-lg flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                                <span className="text-[9px] font-bold text-accent bg-accent/10 px-2 py-0.5 rounded-md">
-                                  + Add {displayTimeLabel}
-                                </span>
-                              </div>
-                            ) : (
-                              <div className="space-y-1">
-                                {matchedSessions.map((s) => {
-                                  const booked = sessionBookingCountMap[s.id] || 0;
-                                  const trialCount = trialCountForSession(s.id);
-                                  const isFull = booked >= s.max_capacity;
-                                  const endTime = s.end_time
-                                    ? s.end_time.slice(0, 5)
-                                    : (() => {
-                                        const [h, m] = s.class_time.split(":").map(Number);
-                                        const end = (h * 60 + (m || 0) + (s.duration_minutes || 60)) % 1440;
-                                        return `${String(Math.floor(end / 60)).padStart(2, "0")}:${String(end % 60).padStart(2, "0")}`;
-                                      })();
-
-                                  return (
-                                    <div
-                                      key={s.id}
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        handleOpenSessionDetail(s);
-                                      }}
-                                      className={`px-2 py-0.5 rounded-lg text-white shadow-sm transition-all cursor-pointer border border-white/20 ${
-                                        s.status === "cancelled"
-                                          ? "bg-red-500/80 line-through opacity-80"
-                                          : isFull
-                                          ? "bg-rail"
-                                          : "bg-gradient-to-r from-accent to-accent-3"
-                                      }`}
-                                    >
-                                      <p className="font-bold text-[11px] leading-tight truncate">
-                                        {s.title}
-                                      </p>
-                                      <div className="flex items-center justify-between gap-1 mt-0.5">
-                                        <span className="text-[10px] text-white/85 font-semibold leading-none">
-                                          {formatTime(s.class_time)} - {formatTime(endTime)}
-                                        </span>
-                                        <span className="text-[10px] font-bold leading-none">
-                                          {booked}/{s.max_capacity}
-                                          {trialCount > 0 ? (
-                                            <span className="text-amber-300"> · {trialCount} trial{trialCount !== 1 ? "s" : ""}</span>
-                                          ) : null}
-                                          {s.status === "cancelled" ? (
-                                            <span className="font-bold text-red-200"> · CANCELLED</span>
-                                          ) : isFull ? (
-                                            <span className="font-bold text-amber-300"> · FULL</span>
-                                          ) : null}
-                                        </span>
-                                      </div>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
+              {/* Grouped Class Sections: band per title, one row per start time */}
+              {boardGroups.length === 0 ? (
+                <div className="py-14 text-center space-y-3">
+                  <p className="text-sm font-bold text-fg-3">No sessions scheduled this week.</p>
+                  {hasPerm("classes.create") && (
+                    <button
+                      onClick={() => setShowScheduleModal(true)}
+                      className="px-4 py-2 rounded-xl bg-accent text-white text-xs font-bold hover:bg-accent-2 shadow-xs"
+                    >
+                      + Add Session
+                    </button>
+                  )}
+                </div>
+              ) : (
+                boardGroups.map((group) => (
+                  <div key={group.title}>
+                    <div className="px-4 py-2 bg-accent/10 border-b border-line">
+                      <span className="text-sm font-extrabold text-fg">{group.title}</span>
                     </div>
-                  );
-                })}
-              </div>
+                    <div className="divide-y divide-line">
+                      {group.times.map((start) => (
+                        <div key={start} className="grid grid-cols-[168px_repeat(7,1fr)]">
+                          <div className="px-4 py-2 text-[12px] font-bold text-fg-2 border-r border-line flex items-center whitespace-nowrap">
+                            {formatTime(start)} – {slotEndLabel(group.title, start)}
+                          </div>
+                          {currentWeekDays.map((day) => {
+                            const matchedSessions = sessions.filter(
+                              (s) => s.title === group.title && s.class_date === day.isoDate && String(s.class_time).slice(0, 5) === start
+                            );
+                            return (
+                              <div
+                                key={day.isoDate}
+                                onClick={() => {
+                                  if (matchedSessions.length === 0) {
+                                    setSessDate(day.isoDate);
+                                    setSessTime(start);
+                                    setShowScheduleModal(true);
+                                  }
+                                }}
+                                className={`px-2 py-1.5 border-r border-line last:border-r-0 relative group transition-colors hover:bg-surface-2 ${
+                                  day.isToday ? "bg-accent/5" : ""
+                                }`}
+                              >
+                                {matchedSessions.length === 0 ? (
+                                  <div className="w-full h-full min-h-[28px] rounded-lg flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                                    <span className="text-[9px] font-bold text-accent bg-accent/10 px-2 py-0.5 rounded-md whitespace-nowrap">
+                                      + Add
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <div className="space-y-1">
+                                    {matchedSessions.map((s) => {
+                                      const booked = sessionBookingCountMap[s.id] || 0;
+                                      const trialCount = trialCountForSession(s.id);
+                                      const isFull = booked >= s.max_capacity;
+                                      return (
+                                        <div
+                                          key={s.id}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            handleOpenSessionDetail(s);
+                                          }}
+                                          className={`flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer transition-all hover:shadow-xs ${
+                                            s.status === "cancelled"
+                                              ? "bg-red-500/15 text-red-600 line-through"
+                                              : trialCount > 0
+                                              ? "bg-amber-300 text-amber-950"
+                                              : isFull
+                                              ? "bg-accent/25 text-accent"
+                                              : "bg-accent/15 text-accent hover:bg-accent/25"
+                                          }`}
+                                        >
+                                          <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 014-4h4a4 4 0 014 4v2M9 11a4 4 0 100-8 4 4 0 000 8zm7-5a3 3 0 11-3-3" />
+                                          </svg>
+                                          <span className="leading-none whitespace-nowrap">
+                                            {booked}/{s.max_capacity}
+                                            {trialCount > 0 ? (
+                                              <span> · {trialCount} trial{trialCount !== 1 ? "s" : ""}</span>
+                                            ) : null}
+                                            {s.status === "cancelled" ? (
+                                              <span> · Cancelled</span>
+                                            ) : isFull && trialCount === 0 ? (
+                                              <span> · Full</span>
+                                            ) : null}
+                                          </span>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
 
           {/* ── MONTH VIEW ── */}
           {calendarView === "month" && (
-            <div className="bg-surface rounded-3xl border border-line shadow-md p-4 sm:p-5">
+            <div key={`month-${boardAnimKey}`} className={`bg-surface rounded-3xl border border-line shadow-md p-4 sm:p-5 ${boardAnimClass}`}>
               <div className="grid grid-cols-7 gap-1.5 sm:gap-2 mb-3">
                 {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
                   <p key={d} className="text-center text-[10px] sm:text-xs font-bold text-fg-4 uppercase tracking-wider">{d}</p>
