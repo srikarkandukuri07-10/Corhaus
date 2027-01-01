@@ -104,9 +104,30 @@ export async function POST(req: Request) {
 
     const outstanding = outstandingBalance(invoice);
 
+    // Amount staff declared they are collecting now (billing screen), capped
+    // at the stored grand total — which already includes any payment-method
+    // surcharge, since grand_total is saved inclusive of it.
+    const grandTotal = Number(invoice.grand_total ?? 0);
+    const requestedAmount =
+      typeof body.amountRupees === "number" && body.amountRupees > 0
+        ? Math.min(body.amountRupees, grandTotal || body.amountRupees)
+        : null;
+
+    // Fully-paying bills are recorded `paid` at the full grand total before
+    // the QR is raised (the declared amount is only confirmed when Razorpay
+    // reports the payment). Raising the collection link for exactly that
+    // full amount must therefore stay allowed for `paid` invoices —
+    // otherwise the surcharge-inclusive total could never reach Razorpay.
+    const collectingFullDeclared =
+      invoice.payment_status === "paid" &&
+      outstanding <= 0 &&
+      requestedAmount !== null &&
+      grandTotal > 0 &&
+      requestedAmount >= grandTotal - 0.001;
+
     // Already collected - tell the caller rather than erroring, so the UI can
     // simply close the panel.
-    if (outstanding <= 0) {
+    if (outstanding <= 0 && !collectingFullDeclared) {
       return NextResponse.json({
         success: true,
         alreadyPaid: true,
@@ -123,12 +144,12 @@ export async function POST(req: Request) {
         reused: true,
         url: invoice.razorpay_payment_link_url,
         linkId: invoice.razorpay_payment_link_id,
-        amount: outstanding,
+        amount: collectingFullDeclared ? grandTotal : outstanding,
         invoiceNumber: invoice.invoice_number,
       });
     }
 
-    if (!canCollectOnline(invoice)) {
+    if (!canCollectOnline(invoice) && !collectingFullDeclared) {
       return NextResponse.json(
         {
           error: `This invoice cannot take an online payment (status: ${invoice.payment_status}).`,
@@ -146,9 +167,7 @@ export async function POST(req: Request) {
       customerPhone: invoice.customer_phone,
       // The billing screen declares what is being collected now. The QR must
       // collect exactly that figure, not the leftover balance.
-      ...(typeof body.amountRupees === "number" && body.amountRupees > 0
-        ? { amountRupees: Math.min(body.amountRupees, invoice.grand_total ?? body.amountRupees) }
-        : {}),
+      ...(requestedAmount !== null ? { amountRupees: requestedAmount } : {}),
     });
 
     if (!result.ok) {
@@ -183,7 +202,7 @@ export async function POST(req: Request) {
         invoice_id: invoiceId,
         action: "payment_link_created",
         actor_email: user.email || null,
-        details: { link_id: result.linkId, amount: outstanding },
+        details: { link_id: result.linkId, amount: result.amount ?? outstanding },
       });
     } catch (e) {
       console.error("[razorpay] audit write failed:", e);
@@ -193,7 +212,9 @@ export async function POST(req: Request) {
       success: true,
       url: result.url,
       linkId: result.linkId,
-      amount: outstanding,
+      // The amount the link will actually collect — not the outstanding
+      // balance, which differs whenever staff declared a part-collection.
+      amount: result.amount ?? outstanding,
       invoiceNumber: invoice.invoice_number,
     });
   } catch (err) {

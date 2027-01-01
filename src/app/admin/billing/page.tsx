@@ -739,7 +739,7 @@ export default function CreateBillPage() {
             </div>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
-            {completedOutstanding > 0 && !onlinePay.qrDataUrl && (
+            {completedInvoiceId && !onlinePay.qrDataUrl && (
               <button
                 onClick={collectOnline}
                 disabled={onlinePay.loading}
@@ -1338,7 +1338,8 @@ export default function CreateBillPage() {
                   </label>
                   <div className="grid grid-cols-4 gap-1.5">
                     {PAYMENT_METHODS.map((m) => {
-                      const badge = m === "UPI" ? "+4%" : m === "Card" ? "+2%" : null;
+                      const rate = surchargeRates[m] ?? 0;
+                      const badge = rate > 0 ? `+${rate}%` : null;
                       return (
                         <button
                           key={m}

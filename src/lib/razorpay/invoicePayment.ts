@@ -23,6 +23,7 @@ export interface InvoiceForPayment {
   payment_status: string;
   razorpay_payment_link_id: string | null;
   razorpay_payment_link_url: string | null;
+  transaction_reference?: string | null;
 }
 
 /**
@@ -151,7 +152,7 @@ export async function markInvoicePaidFromLink(
   const { data: invoice, error } = await service
     .from("invoices")
     .select(
-      "id, invoice_number, grand_total, amount_paid, payment_status, razorpay_payment_link_id"
+      "id, invoice_number, grand_total, amount_paid, payment_status, razorpay_payment_link_id, transaction_reference"
     )
     .eq("id", args.invoiceId)
     .maybeSingle();
@@ -172,10 +173,18 @@ export async function markInvoicePaidFromLink(
   const previouslyRecorded = Number(inv.amount_paid || 0);
   const paymentStatus = newPaid >= total - 0.001 ? "paid" : newPaid > 0 ? "partial" : "due";
 
-  // Same payment delivered twice - nothing left to do.
+  // Same payment delivered twice - nothing left to do. "Same" means this
+  // Razorpay payment id is already the invoice's transaction reference (set
+  // by the first webhook delivery below). A merely pre-declared amount_paid
+  // must NOT short-circuit: the billing screen records what staff intend to
+  // collect before the QR is paid, so the first real confirmation still has
+  // to stamp the payment id, write the audit row, and send the receipt.
+  const samePaymentRef =
+    !!inv.transaction_reference && inv.transaction_reference === args.paymentId;
   if (
     inv.payment_status === paymentStatus &&
-    previouslyRecorded >= newPaid - 0.001
+    previouslyRecorded >= newPaid - 0.001 &&
+    samePaymentRef
   ) {
     return { ok: true, alreadyPaid: true };
   }
