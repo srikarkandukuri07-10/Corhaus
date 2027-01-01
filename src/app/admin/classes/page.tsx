@@ -1310,7 +1310,7 @@ export default function AdminClassesModulePage() {
           <div className={`${calendarView === "week" ? "hidden lg:block" : "hidden"} bg-surface rounded-xl border border-line shadow-md overflow-x-auto`}>
             <div className="min-w-[900px]">
               {/* Day Columns Header Row */}
-              <div className="grid grid-cols-[52px_repeat(7,1fr)] border-b border-line bg-surface-2 text-center sticky top-0 z-10">
+              <div className="grid grid-cols-[64px_repeat(7,1fr)] border-b border-line bg-surface-2 text-center sticky top-0 z-10">
                 <div className="px-1 py-2 text-[11px] font-bold text-fg-4 border-r border-line uppercase flex items-center justify-center">
                   Time
                 </div>
@@ -1342,7 +1342,7 @@ export default function AdminClassesModulePage() {
                   const slotHourPrefix = slot.substring(0, 2);
 
                   return (
-                    <div key={slot} className="grid grid-cols-[52px_repeat(7,1fr)] h-[38px]">
+                    <div key={slot} className="grid grid-cols-[64px_repeat(7,1fr)] h-[38px]">
                       {/* Left Time Column */}
                       <div className="px-1 py-1 text-[11px] font-bold text-fg-4 border-r border-line bg-surface-2/60 text-center flex items-center justify-center">
                         {displayTimeLabel}
