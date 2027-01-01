@@ -17,6 +17,10 @@ export interface InvoiceSettingsData {
   terms_and_conditions: string;
   allow_flat_discount: boolean;
   max_staff_discount_pct: number;
+  surcharge_upi: number;
+  surcharge_card: number;
+  surcharge_cash: number;
+  surcharge_bank_transfer: number;
 }
 
 export const DEFAULT_INVOICE_SETTINGS: InvoiceSettingsData = {
@@ -35,6 +39,10 @@ export const DEFAULT_INVOICE_SETTINGS: InvoiceSettingsData = {
     "1. Membership fees are non-refundable.\n2. This invoice is valid for the period mentioned.\n3. For queries, please contact the business.",
   allow_flat_discount: true,
   max_staff_discount_pct: 20,
+  surcharge_upi: 4,
+  surcharge_card: 2,
+  surcharge_cash: 0,
+  surcharge_bank_transfer: 0,
 };
 
 const STATE_CODES: Record<string, string> = {
@@ -152,6 +160,10 @@ export async function POST(request: Request) {
       issue_tax_invoices: Boolean(body.issue_tax_invoices ?? true),
       tax_pricing_mode: body.tax_pricing_mode === "exclusive" ? "exclusive" : "inclusive",
       gst_rate: typeof body.gst_rate === "number" && body.gst_rate >= 0 && body.gst_rate <= 28 ? body.gst_rate : 18,
+      surcharge_upi: typeof body.surcharge_upi === "number" && body.surcharge_upi >= 0 && body.surcharge_upi <= 30 ? Math.round(body.surcharge_upi * 100) / 100 : 4,
+      surcharge_card: typeof body.surcharge_card === "number" && body.surcharge_card >= 0 && body.surcharge_card <= 30 ? Math.round(body.surcharge_card * 100) / 100 : 2,
+      surcharge_cash: typeof body.surcharge_cash === "number" && body.surcharge_cash >= 0 && body.surcharge_cash <= 30 ? Math.round(body.surcharge_cash * 100) / 100 : 0,
+      surcharge_bank_transfer: typeof body.surcharge_bank_transfer === "number" && body.surcharge_bank_transfer >= 0 && body.surcharge_bank_transfer <= 30 ? Math.round(body.surcharge_bank_transfer * 100) / 100 : 0,
       gstin: cleanGstin || DEFAULT_INVOICE_SETTINGS.gstin,
       legal_business_name: (body.legal_business_name || "").trim() || DEFAULT_INVOICE_SETTINGS.legal_business_name,
       pan: pan || DEFAULT_INVOICE_SETTINGS.pan,

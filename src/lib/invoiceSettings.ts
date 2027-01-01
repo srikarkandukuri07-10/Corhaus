@@ -15,6 +15,10 @@ export interface InvoiceSettingsData {
   terms_and_conditions: string;
   allow_flat_discount: boolean;
   max_staff_discount_pct: number;
+  surcharge_upi: number;
+  surcharge_card: number;
+  surcharge_cash: number;
+  surcharge_bank_transfer: number;
 }
 
 export const DEFAULT_SETTINGS: InvoiceSettingsData = {
@@ -33,6 +37,10 @@ export const DEFAULT_SETTINGS: InvoiceSettingsData = {
     "1. Membership fees are non-refundable.\n2. This invoice is valid for the period mentioned.\n3. For queries, please contact the business.",
   allow_flat_discount: true,
   max_staff_discount_pct: 20,
+  surcharge_upi: 4,
+  surcharge_card: 2,
+  surcharge_cash: 0,
+  surcharge_bank_transfer: 0,
 };
 
 function getServiceClient() {
@@ -51,6 +59,12 @@ function validateInvoiceSettings(parsed: any): Partial<InvoiceSettingsData> {
   }
   if (typeof parsed.gst_rate === "number" && parsed.gst_rate >= 0 && parsed.gst_rate <= 28) {
     result.gst_rate = parsed.gst_rate;
+  }
+  for (const key of ["surcharge_upi", "surcharge_card", "surcharge_cash", "surcharge_bank_transfer"] as const) {
+    const v = parsed[key];
+    if (typeof v === "number" && v >= 0 && v <= 30) {
+      result[key] = Math.round(v * 100) / 100;
+    }
   }
   if (typeof parsed.gstin === "string") result.gstin = parsed.gstin;
   if (typeof parsed.legal_business_name === "string") result.legal_business_name = parsed.legal_business_name;

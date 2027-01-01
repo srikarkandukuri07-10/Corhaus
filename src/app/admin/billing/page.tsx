@@ -257,6 +257,26 @@ export default function CreateBillPage() {
     [cartItems]
   );
 
+  // Payment-method surcharge % (Settings → Payment Surcharges; defaults match legacy hardcoded values)
+  const [surchargeRates, setSurchargeRates] = useState<Record<string, number>>({
+    UPI: 4, Card: 2, Cash: 0, "Bank Transfer": 0,
+  });
+  useEffect(() => {
+    fetch("/api/admin/settings/invoice")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        const s = j?.settings;
+        if (!s) return;
+        setSurchargeRates({
+          UPI: s.surcharge_upi ?? 4,
+          Card: s.surcharge_card ?? 2,
+          Cash: s.surcharge_cash ?? 0,
+          "Bank Transfer": s.surcharge_bank_transfer ?? 0,
+        });
+      })
+      .catch(() => {});
+  }, []);
+
   const discountAmount = useMemo(() => {
     const val = parseFloat(discountValue);
     if (!showDiscount || !discountValue || isNaN(val) || val <= 0) return 0;
@@ -267,8 +287,8 @@ export default function CreateBillPage() {
 
   const baseTotal = Math.max(0, subtotal - discountAmount);
 
-  // Payment method surcharge: UPI adds 4%, Card adds 2%
-  const surchargePercentage = paymentMethod === "UPI" ? 4 : paymentMethod === "Card" ? 2 : 0;
+  // Payment method surcharge % from Settings → Payment Surcharges
+  const surchargePercentage = surchargeRates[paymentMethod] ?? 0;
   const surchargeAmount = Math.round((baseTotal * (surchargePercentage / 100)) * 100) / 100;
   const grandTotal = baseTotal + surchargeAmount;
 
