@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import Razorpay from "razorpay";
+import { getUpiPlatformFeePct, platformFeeRupees } from "@/lib/invoiceSettings";
 import crypto from "crypto";
 import { rateLimit } from "@/lib/rateLimit";
 import { getClientIp } from "@/lib/rateLimit";
@@ -100,6 +101,16 @@ export async function POST(req: Request) {
       amountPaise = Math.round(Number(trialPlan.price) * 100);
     }
 
+    // Platform Fee (Settings → Platform Fee, UPI %): the trial checkout shows
+    // payment methods inside Razorpay, so the order collects the UPI fee on
+    // top of the trial price. The breakdown travels in the order notes so
+    // fulfilment/invoicing can itemise it without trusting the browser.
+    const baseAmountPaise = amountPaise;
+    const platformFeePct = await getUpiPlatformFeePct();
+    const platformFeeAmountRupees = platformFeeRupees(baseAmountPaise / 100, platformFeePct);
+    const platformFeePaise = Math.round(platformFeeAmountRupees * 100);
+    amountPaise = baseAmountPaise + platformFeePaise;
+
     const keyId = process.env.RAZORPAY_KEY_ID;
     const keySecret = process.env.RAZORPAY_KEY_SECRET;
     if (!keyId || !keySecret) return NextResponse.json({ error: "Payment not configured" }, { status: 500 });
@@ -123,6 +134,8 @@ export async function POST(req: Request) {
         class_title: cls.title,
         trial_date: cls.class_date || trial_date || "",
         trial_time: cls.class_time || trial_time || "",
+        platform_fee_pct: String(platformFeePct),
+        platform_fee_amount: platformFeeAmountRupees.toFixed(2),
         ...(feeBranchId ? { branch_id: feeBranchId } : {}),
       },
     });
@@ -135,6 +148,9 @@ export async function POST(req: Request) {
       amount: order.amount,
       currency: order.currency,
       keyId,
+      baseAmountPaise,
+      platformFeePct,
+      platformFeePaise,
     });
   } catch (err: any) {
     // Log enough to diagnose without leaking anything to the caller. A bare

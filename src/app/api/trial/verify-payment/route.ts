@@ -58,6 +58,18 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Order mismatch" }, { status: 400 });
     }
 
+    // Platform Fee breakdown recorded on the order at creation time (never
+    // trusted from the browser) — used only to itemise the trial invoice.
+    let platformFeePct: number | null = null;
+    let platformFeeAmount: number | null = null;
+    try {
+      const ord: any = await razorpay.orders.fetch(razorpay_order_id);
+      const pct = Number.parseFloat(ord?.notes?.platform_fee_pct || "");
+      const amt = Number.parseFloat(ord?.notes?.platform_fee_amount || "");
+      if (Number.isFinite(pct)) platformFeePct = pct;
+      if (Number.isFinite(amt)) platformFeeAmount = amt;
+    } catch {}
+
     const service = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { autoRefreshToken: false, persistSession: false } });
 
     // Idempotency: check if this payment already created a trial
@@ -73,6 +85,8 @@ export async function POST(req: Request) {
           amountRupees: payment.amount ? Number(payment.amount) / 100 : null,
           paymentId: razorpay_payment_id,
           orderId: razorpay_order_id,
+          platformFeePct,
+          platformFeeAmount,
         });
         return NextResponse.json({ success: true, message: "Trial already booked", trialId: existingByPayment.id, invoiceId });
       }
@@ -97,6 +111,8 @@ export async function POST(req: Request) {
         amountRupees: payment.amount ? Number(payment.amount) / 100 : null,
         paymentId: razorpay_payment_id,
         orderId: razorpay_order_id,
+        platformFeePct,
+        platformFeeAmount,
       });
       return NextResponse.json({ success: true, message: "Trial already booked", trialId: recentTrial.id, invoiceId });
     }
@@ -289,6 +305,8 @@ export async function POST(req: Request) {
       branchId: trialBranchId,
       paymentId: razorpay_payment_id,
       orderId: razorpay_order_id,
+      platformFeePct,
+      platformFeeAmount,
     });
 
     // Notify admins of new trial payment via Web Push

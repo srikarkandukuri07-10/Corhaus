@@ -102,6 +102,24 @@ export async function fetchInvoiceSettings(): Promise<InvoiceSettingsData> {
   return DEFAULT_SETTINGS;
 }
 
+/**
+ * Platform fee % for UPI payments (Settings → Platform Fee), read server-side
+ * from the same stored invoice settings the billing screen uses. The public
+ * trial checkout presents payment methods inside Razorpay's own UI, so the
+ * trial order always collects the UPI fee — it is the method trial customers
+ * overwhelmingly pay with, and it is disclosed on the booking page.
+ */
+export async function getUpiPlatformFeePct(): Promise<number> {
+  const s = await fetchInvoiceSettings();
+  const v = Number(s.surcharge_upi);
+  return Number.isFinite(v) ? Math.min(30, Math.max(0, v)) : DEFAULT_SETTINGS.surcharge_upi;
+}
+
+/** Fee in rupees for a base amount at `pct`%, rounded to 2dp (matches billing). */
+export function platformFeeRupees(baseRupees: number, pct: number): number {
+  return Math.round(baseRupees * pct) / 100;
+}
+
 export async function getAndIncrementInvoiceNumber(): Promise<{
   formattedNumber: string;
   settings: InvoiceSettingsData;

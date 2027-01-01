@@ -17,6 +17,10 @@ interface ClassOption {
   booked_count?: number;
 }
 
+function inrFromPaise(paise: number): string {
+  return `₹${(paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+}
+
 const TIME_SLOTS = [
   { label: "6:00 - 7:00 AM", value: "06:00", period: "Morning" },
   { label: "7:00 - 8:00 AM", value: "07:00", period: "Morning" },
@@ -30,6 +34,7 @@ const TIME_SLOTS = [
 
 export default function BookTrialPage() {
   const [classes, setClasses] = useState<ClassOption[]>([]);
+  const [trialPricing, setTrialPricing] = useState<{ basePaise: number; platformFeePct: number; platformFeePaise: number; totalPaise: number } | null>(null);
   const [slotSettings, setSlotSettings] = useState<TrialScheduleSettings>(DEFAULT_TRIAL_SCHEDULE_SETTINGS);
   const [loading, setLoading] = useState(true);
   const [selectedDate, setSelectedDate] = useState(() => {
@@ -112,6 +117,7 @@ export default function BookTrialPage() {
         if (res.ok) {
           setClasses(json.classes || []);
           if (json.slotSettings) setSlotSettings(json.slotSettings);
+          if (json.trialPricing) setTrialPricing(json.trialPricing);
         } else {
           setError(json.error || "Failed to load classes");
         }
@@ -314,6 +320,25 @@ export default function BookTrialPage() {
                       </button>
                     );
                   })}
+                </div>
+              </div>
+            )}
+
+            {trialPricing && (
+              <div className="rounded-xl bg-gray-50 border border-gray-200 px-4 py-3 text-xs text-gray-600 space-y-1">
+                <div className="flex items-center justify-between gap-3">
+                  <span>Trial fee</span>
+                  <span className="font-bold text-gray-800">{inrFromPaise(trialPricing.basePaise)}</span>
+                </div>
+                {trialPricing.platformFeePaise > 0 && (
+                  <div className="flex items-center justify-between gap-3">
+                    <span>Platform Fee (UPI {trialPricing.platformFeePct}%)</span>
+                    <span className="font-bold text-gray-800">+ {inrFromPaise(trialPricing.platformFeePaise)}</span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between gap-3 border-t border-gray-200 pt-1.5">
+                  <span className="font-bold text-gray-800">Total to pay</span>
+                  <span className="font-black text-gray-900">{inrFromPaise(trialPricing.totalPaise)}</span>
                 </div>
               </div>
             )}

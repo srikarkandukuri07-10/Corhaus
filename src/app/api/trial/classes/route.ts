@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getTrialScheduleSettings } from "@/lib/trialSettings";
+import { getUpiPlatformFeePct, platformFeeRupees } from "@/lib/invoiceSettings";
 
 export const dynamic = "force-dynamic";
 
@@ -59,7 +60,27 @@ export async function GET(req: Request) {
 
     const slotSettings = await getTrialScheduleSettings();
 
-    return NextResponse.json({ classes: enriched, slotSettings }, {
+    // Public price breakdown for the booking page: trial base fee for the
+    // requested branch (else Main), plus the UPI Platform Fee % from
+    // Settings. Display only — create-order recomputes authoritatively.
+    let trialPricing = { basePaise: 50000, platformFeePct: 4, platformFeePaise: 2000, totalPaise: 52000 };
+    try {
+      let priceBranchId = branchId;
+      if (!priceBranchId) {
+        const { data: main } = await service.from("locations").select("id").eq("slug", "main-studio").maybeSingle();
+        priceBranchId = main?.id || null;
+      }
+      let basePaise = 50000;
+      let planQuery = service.from("billing_plan_items").select("price").ilike("name", "%Trial Session%").eq("is_active", true);
+      if (priceBranchId) planQuery = planQuery.eq("location_id", priceBranchId);
+      const { data: trialPlan } = await planQuery.maybeSingle();
+      if (trialPlan?.price) basePaise = Math.round(Number(trialPlan.price) * 100);
+      const platformFeePct = await getUpiPlatformFeePct();
+      const platformFeePaise = Math.round(platformFeeRupees(basePaise / 100, platformFeePct) * 100);
+      trialPricing = { basePaise, platformFeePct, platformFeePaise, totalPaise: basePaise + platformFeePaise };
+    } catch {}
+
+    return NextResponse.json({ classes: enriched, slotSettings, trialPricing }, {
       headers: { "Cache-Control": "no-store, max-age=0" }
     });
   } catch (err: any) {

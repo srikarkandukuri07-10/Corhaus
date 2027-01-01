@@ -33,6 +33,9 @@ export interface TrialInvoiceArgs {
   branchId?: string | null;
   paymentId: string;
   orderId: string;
+  /** Platform Fee (UPI %) collected on top of the trial price, if any. */
+  platformFeePct?: number | null;
+  platformFeeAmount?: number | null;
 }
 
 /**
@@ -144,7 +147,7 @@ export async function ensureTrialInvoice(
       amount_paid: amount,
       payment_status: "paid",
       transaction_reference: args.paymentId,
-      notes: `Trial booking for ${classTitle} on ${classDate} (Order ${args.orderId})`,
+      notes: `Trial booking for ${classTitle} on ${classDate} (Order ${args.orderId})${args.platformFeeAmount && args.platformFeeAmount > 0 ? ` [Platform Fee (UPI ${args.platformFeePct ?? ""}%): ₹${args.platformFeeAmount}]` : ""}`,
       created_at: new Date().toISOString(),
       ...(invoiceBranch ? { location_id: invoiceBranch } : {}),
     };
@@ -277,6 +280,8 @@ export interface OrderNotes {
   branch_id?: string;
   trial_date?: string;
   trial_time?: string;
+  platform_fee_pct?: string;
+  platform_fee_amount?: string;
 }
 
 export interface FulfilResult {
@@ -313,6 +318,12 @@ export async function fulfilTrialFromOrder(
     const classId = (n.class_id || "").trim();
     const trialDate = (n.trial_date || "").trim();
     const trialTime = (n.trial_time || "").trim();
+    const notesFeePct = Number.parseFloat((n as any).platform_fee_pct || "");
+    const notesFeeAmount = Number.parseFloat((n as any).platform_fee_amount || "");
+    const platformFeeArgs = {
+      platformFeePct: Number.isFinite(notesFeePct) ? notesFeePct : null,
+      platformFeeAmount: Number.isFinite(notesFeeAmount) ? notesFeeAmount : null,
+    };
 
     if (!fullName || !email || phone.length !== 10) {
       return {
@@ -477,6 +488,7 @@ export async function fulfilTrialFromOrder(
             branchId: trialBranchId,
             paymentId: args.paymentId,
             orderId: args.orderId,
+            ...platformFeeArgs,
           });
           return { outcome: "already_done", trialId: existing.id as string, invoiceId };
         }
@@ -556,6 +568,7 @@ export async function fulfilTrialFromOrder(
       branchId: trialBranchId,
       paymentId: args.paymentId,
       orderId: args.orderId,
+      ...platformFeeArgs,
     });
 
     return { outcome: "fulfilled", trialId, invoiceId };
