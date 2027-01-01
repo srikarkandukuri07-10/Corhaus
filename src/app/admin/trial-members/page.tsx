@@ -1473,6 +1473,7 @@ export default function TrialMembersPage() {
 
                     <div>
                       <label className="block text-fg-3 font-semibold mb-1">Available Days of Week</label>
+                      <p className="text-[10px] text-fg-4 mb-1.5">Tap a day to turn it on or off. <span className="font-bold text-fg">✓ filled = booking open</span>, plain = closed.</p>
                       <div className="flex gap-1.5 flex-wrap">
                         {[
                           { day: 1, label: "Mon" },
@@ -1488,19 +1489,34 @@ export default function TrialMembersPage() {
                             <button
                               key={d.day}
                               type="button"
+                              aria-pressed={active}
+                              aria-label={`${d.label} ${active ? "on, booking open" : "off, closed"}`}
                               onClick={() => handleToggleDayOfWeek(d.day)}
-                              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                              className={`px-3 py-2 rounded-xl text-xs font-extrabold transition-all ${
                                 active
                                   ? "bg-accent text-white shadow-xs"
-                                  : "bg-surface border border-line-2 text-fg-4 hover:text-fg"
+                                  : "bg-surface border-2 border-line-2 text-fg-4 hover:text-fg"
                               }`}
                             >
-                              {d.label}
+                              {active ? "✓ " : ""}{d.label}
                             </button>
                           );
                         })}
                       </div>
-                      <span className="text-[10px] text-fg-4 mt-1 block">Toggle days when trial classes are held</span>
+                      <span className="text-[11px] text-fg-3 mt-1.5 block">
+                        Trial classes can be booked on:{" "}
+                        <span className="font-semibold text-fg">
+                          {[["Mon", 1], ["Tue", 2], ["Wed", 3], ["Thu", 4], ["Fri", 5], ["Sat", 6], ["Sun", 0]].filter(([, n]) => slotSettings.enabledDaysOfWeek.includes(n as number)).map(([l]) => l).join(", ") || "no days"}
+                        </span>
+                        {[["Mon", 1], ["Tue", 2], ["Wed", 3], ["Thu", 4], ["Fri", 5], ["Sat", 6], ["Sun", 0]].some(([, n]) => !slotSettings.enabledDaysOfWeek.includes(n as number)) ? (
+                          <>
+                            {" "}· Closed:{" "}
+                            <span className="font-semibold text-fg">
+                              {[["Mon", 1], ["Tue", 2], ["Wed", 3], ["Thu", 4], ["Fri", 5], ["Sat", 6], ["Sun", 0]].filter(([, n]) => !slotSettings.enabledDaysOfWeek.includes(n as number)).map(([l]) => l).join(", ")}
+                            </span>
+                          </>
+                        ) : null}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -1511,7 +1527,7 @@ export default function TrialMembersPage() {
                     <h4 className="font-bold text-fg uppercase tracking-wider text-[11px]">
                       2. Morning Reformer Slots ({slotSettings.slots.filter((s) => s.period === "Morning").length})
                     </h4>
-                    <span className="text-[10px] text-fg-4">Active slots show on /book-trial</span>
+                    <span className="text-[10px] text-fg-4">Switch ON = visitors can book this time on /book-trial</span>
                   </div>
 
                   <div className="space-y-2">
@@ -1520,15 +1536,17 @@ export default function TrialMembersPage() {
                       .map((slot) => (
                         <div
                           key={slot.id}
-                          className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-surface-2 border border-line-2"
+                          className={`flex items-center justify-between gap-2 p-2.5 rounded-xl bg-surface-2 border border-line-2 ${slot.isActive ? "" : "opacity-60"}`}
                         >
                           <div className="flex items-center gap-2 min-w-0 flex-1">
-                            <span className="font-mono text-xs font-bold text-accent bg-surface px-2 py-0.5 rounded-md border border-line-2">
-                              {slot.value}
+                            <span className="font-mono text-xs font-bold text-accent bg-surface px-2 py-1 rounded-md border border-line-2 whitespace-nowrap">
+                              {formatTime(slot.value)}
                             </span>
                             <input
                               type="text"
                               value={slot.label}
+                              title="Text shown to visitors for this slot on the booking page"
+                              placeholder="Label shown on booking page"
                               onChange={(e) => {
                                 const val = e.target.value;
                                 setSlotSettings((prev) => ({
@@ -1540,25 +1558,27 @@ export default function TrialMembersPage() {
                             />
                           </div>
 
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2 shrink-0">
                             <button
                               type="button"
+                              role="switch"
+                              aria-checked={slot.isActive}
+                              aria-label={`${formatTime(slot.value)} slot ${slot.isActive ? "on" : "off"}`}
                               onClick={() => handleToggleSlotActive(slot.id)}
-                              className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-colors ${
-                                slot.isActive
-                                  ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/20"
-                                  : "bg-gray-500/10 text-gray-400 border-gray-500/20"
-                              }`}
+                              className={`relative w-11 h-6 rounded-full transition-colors shrink-0 ${slot.isActive ? "bg-emerald-500" : "bg-gray-300"}`}
                             >
-                              {slot.isActive ? "Active" : "Disabled"}
+                              <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${slot.isActive ? "translate-x-5" : ""}`} />
                             </button>
+                            <span className={`text-[11px] font-extrabold w-7 ${slot.isActive ? "text-emerald-600" : "text-fg-4"}`}>
+                              {slot.isActive ? "ON" : "OFF"}
+                            </span>
                             <button
                               type="button"
                               onClick={() => handleRemoveSlot(slot.id)}
-                              className="text-red-500 hover:text-red-700 p-1 font-bold"
-                              title="Delete Slot"
+                              title="Remove this slot permanently"
+                              className="px-2 py-1 rounded-lg border border-red-200 text-red-600 text-[10px] font-bold hover:bg-red-50 whitespace-nowrap"
                             >
-                              ✕
+                              Remove
                             </button>
                           </div>
                         </div>
@@ -1572,7 +1592,7 @@ export default function TrialMembersPage() {
                     <h4 className="font-bold text-fg uppercase tracking-wider text-[11px]">
                       3. Evening Reformer Slots ({slotSettings.slots.filter((s) => s.period === "Evening").length})
                     </h4>
-                    <span className="text-[10px] text-fg-4">Active slots show on /book-trial</span>
+                    <span className="text-[10px] text-fg-4">Switch ON = visitors can book this time on /book-trial</span>
                   </div>
 
                   <div className="space-y-2">
@@ -1581,15 +1601,17 @@ export default function TrialMembersPage() {
                       .map((slot) => (
                         <div
                           key={slot.id}
-                          className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-surface-2 border border-line-2"
+                          className={`flex items-center justify-between gap-2 p-2.5 rounded-xl bg-surface-2 border border-line-2 ${slot.isActive ? "" : "opacity-60"}`}
                         >
                           <div className="flex items-center gap-2 min-w-0 flex-1">
-                            <span className="font-mono text-xs font-bold text-accent bg-surface px-2 py-0.5 rounded-md border border-line-2">
-                              {slot.value}
+                            <span className="font-mono text-xs font-bold text-accent bg-surface px-2 py-1 rounded-md border border-line-2 whitespace-nowrap">
+                              {formatTime(slot.value)}
                             </span>
                             <input
                               type="text"
                               value={slot.label}
+                              title="Text shown to visitors for this slot on the booking page"
+                              placeholder="Label shown on booking page"
                               onChange={(e) => {
                                 const val = e.target.value;
                                 setSlotSettings((prev) => ({
@@ -1601,25 +1623,27 @@ export default function TrialMembersPage() {
                             />
                           </div>
 
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2 shrink-0">
                             <button
                               type="button"
+                              role="switch"
+                              aria-checked={slot.isActive}
+                              aria-label={`${formatTime(slot.value)} slot ${slot.isActive ? "on" : "off"}`}
                               onClick={() => handleToggleSlotActive(slot.id)}
-                              className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-colors ${
-                                slot.isActive
-                                  ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/20"
-                                  : "bg-gray-500/10 text-gray-400 border-gray-500/20"
-                              }`}
+                              className={`relative w-11 h-6 rounded-full transition-colors shrink-0 ${slot.isActive ? "bg-emerald-500" : "bg-gray-300"}`}
                             >
-                              {slot.isActive ? "Active" : "Disabled"}
+                              <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${slot.isActive ? "translate-x-5" : ""}`} />
                             </button>
+                            <span className={`text-[11px] font-extrabold w-7 ${slot.isActive ? "text-emerald-600" : "text-fg-4"}`}>
+                              {slot.isActive ? "ON" : "OFF"}
+                            </span>
                             <button
                               type="button"
                               onClick={() => handleRemoveSlot(slot.id)}
-                              className="text-red-500 hover:text-red-700 p-1 font-bold"
-                              title="Delete Slot"
+                              title="Remove this slot permanently"
+                              className="px-2 py-1 rounded-lg border border-red-200 text-red-600 text-[10px] font-bold hover:bg-red-50 whitespace-nowrap"
                             >
-                              ✕
+                              Remove
                             </button>
                           </div>
                         </div>

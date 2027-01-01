@@ -1805,14 +1805,16 @@ export default function AdminClassesModulePage() {
                           <button
                             key={day}
                             type="button"
+                            aria-pressed={recurringDays.includes(i)}
+                            aria-label={`${day} ${recurringDays.includes(i) ? "selected" : "not selected"}`}
                             onClick={() => toggleRecurringDay(i)}
-                            className={`w-9 h-9 rounded-full text-[11px] font-extrabold transition-all ${
+                            className={`px-3 h-9 rounded-full text-[11px] font-extrabold transition-all ${
                               recurringDays.includes(i)
                                 ? "bg-accent text-white shadow-md shadow-accent/30"
                                 : "bg-surface border border-line/20 text-fg-3 hover:border-accent/50"
                             }`}
                           >
-                            {day}
+                            {recurringDays.includes(i) ? `✓ ${day}` : day}
                           </button>
                         ))}
                       </div>
