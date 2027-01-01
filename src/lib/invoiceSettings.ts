@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 export interface InvoiceSettingsData {
   issue_tax_invoices: boolean;
   tax_pricing_mode: "inclusive" | "exclusive";
+  gst_rate: number;
   gstin: string;
   legal_business_name: string;
   pan: string;
@@ -19,6 +20,7 @@ export interface InvoiceSettingsData {
 export const DEFAULT_SETTINGS: InvoiceSettingsData = {
   issue_tax_invoices: true,
   tax_pricing_mode: "inclusive",
+  gst_rate: 18,
   gstin: "36AACCY1441J1ZB",
   legal_business_name: "Yuksha Health Private Limited",
   pan: "AACCY1441J",
@@ -46,6 +48,9 @@ function validateInvoiceSettings(parsed: any): Partial<InvoiceSettingsData> {
   if (typeof parsed.issue_tax_invoices === "boolean") result.issue_tax_invoices = parsed.issue_tax_invoices;
   if (parsed.tax_pricing_mode === "inclusive" || parsed.tax_pricing_mode === "exclusive") {
     result.tax_pricing_mode = parsed.tax_pricing_mode;
+  }
+  if (typeof parsed.gst_rate === "number" && parsed.gst_rate >= 0 && parsed.gst_rate <= 28) {
+    result.gst_rate = parsed.gst_rate;
   }
   if (typeof parsed.gstin === "string") result.gstin = parsed.gstin;
   if (typeof parsed.legal_business_name === "string") result.legal_business_name = parsed.legal_business_name;

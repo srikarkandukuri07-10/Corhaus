@@ -10,6 +10,7 @@ import { usePermissions } from "@/lib/usePermissions";
 interface InvoiceSettingsData {
   issue_tax_invoices: boolean;
   tax_pricing_mode: "inclusive" | "exclusive";
+  gst_rate: number;
   gstin: string;
   legal_business_name: string;
   pan: string;
@@ -178,6 +179,7 @@ export default function InvoiceSettingsPage() {
   const [form, setForm] = useState<InvoiceSettingsData>({
     issue_tax_invoices: true,
     tax_pricing_mode: "inclusive",
+    gst_rate: 18,
     gstin: "36AACCY1441J1ZB",
     legal_business_name: "Yuksha Health Private Limited",
     pan: "AACCY1441J",
@@ -432,6 +434,25 @@ export default function InvoiceSettingsPage() {
                   </label>
                 </div>
               </div>
+
+              {/* GST Rate */}
+              {form.issue_tax_invoices && (
+                <div>
+                  <label className="block text-xs font-bold text-fg mb-1.5">GST Rate %</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="28"
+                    step="0.5"
+                    value={form.gst_rate ?? 18}
+                    onChange={(e) =>
+                      setForm((prev) => ({ ...prev, gst_rate: parseFloat(e.target.value) || 0 }))
+                    }
+                    className="w-full sm:w-40 px-3 py-2.5 rounded-xl border border-line bg-surface-2/40 text-sm font-mono text-fg focus:outline-none focus:ring-1 focus:ring-accent"
+                  />
+                  <p className="text-[11px] text-fg-5 mt-1">Standard GST % applied on invoices (e.g. 18%)</p>
+                </div>
+              )}
 
               {/* GSTIN, Legal Name, PAN, State Fields */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">

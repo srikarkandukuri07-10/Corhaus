@@ -5,6 +5,7 @@ import { createClient } from "@supabase/supabase-js";
 export interface InvoiceSettingsData {
   issue_tax_invoices: boolean;
   tax_pricing_mode: "inclusive" | "exclusive";
+  gst_rate: number;
   gstin: string;
   legal_business_name: string;
   pan: string;
@@ -21,6 +22,7 @@ export interface InvoiceSettingsData {
 export const DEFAULT_INVOICE_SETTINGS: InvoiceSettingsData = {
   issue_tax_invoices: true,
   tax_pricing_mode: "inclusive",
+  gst_rate: 18,
   gstin: "36AACCY1441J1ZB",
   legal_business_name: "Yuksha Health Private Limited",
   pan: "AACCY1441J",
@@ -149,6 +151,7 @@ export async function POST(request: Request) {
     const updatedSettings: InvoiceSettingsData = {
       issue_tax_invoices: Boolean(body.issue_tax_invoices ?? true),
       tax_pricing_mode: body.tax_pricing_mode === "exclusive" ? "exclusive" : "inclusive",
+      gst_rate: typeof body.gst_rate === "number" && body.gst_rate >= 0 && body.gst_rate <= 28 ? body.gst_rate : 18,
       gstin: cleanGstin || DEFAULT_INVOICE_SETTINGS.gstin,
       legal_business_name: (body.legal_business_name || "").trim() || DEFAULT_INVOICE_SETTINGS.legal_business_name,
       pan: pan || DEFAULT_INVOICE_SETTINGS.pan,
