@@ -39,7 +39,8 @@ export async function GET(req: Request) {
 
     if (error) { console.error("Trial classes error:", error); return NextResponse.json({ error: "Unable to load classes" }, { status: 400 }); }
 
-    // Get booking counts for capacity
+    // Get booking counts for capacity — member bookings plus trial holders
+    // (paid trials occupy a seat on the board, so they reduce spots left too)
     const classIds = (classes || []).map((c: any) => c.id);
     let bookedMap: Record<string, number> = {};
     if (classIds.length > 0) {
@@ -50,6 +51,14 @@ export async function GET(req: Request) {
         .in("booking_status", ["booked", "confirmed", "checked_in", "completed"]);
       if (bookings) {
         bookings.forEach((b: any) => { bookedMap[b.class_id] = (bookedMap[b.class_id] || 0) + 1; });
+      }
+      const { data: trials } = await service
+        .from("trial_members")
+        .select("class_id")
+        .in("class_id", classIds)
+        .in("status", ["Scheduled", "Attended"]);
+      if (trials) {
+        trials.forEach((t: any) => { if (t.class_id) bookedMap[t.class_id] = (bookedMap[t.class_id] || 0) + 1; });
       }
     }
 

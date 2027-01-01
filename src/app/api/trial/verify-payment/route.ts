@@ -154,7 +154,7 @@ export async function POST(req: Request) {
           branchId: slotBranchId,
           instructorName: staffRow?.full_name || "Staff",
         });
-        cls = realCls || { id: null, title: derivedTitle, instructor: staffRow?.full_name || "Staff", instructor_id: staffRow?.id || null, class_date: trial_date, class_time: timeWithSecs, max_capacity: 10 };
+        cls = realCls || { id: null, title: derivedTitle, instructor: staffRow?.full_name || "Staff", instructor_id: staffRow?.id || null, class_date: trial_date, class_time: timeWithSecs, max_capacity: 5 };
         if (realCls && staffRow && !cls.instructor_id) cls.instructor_id = staffRow.id;
       }
     }
@@ -162,7 +162,7 @@ export async function POST(req: Request) {
     if (cls?.id) {
       const { data: bookings } = await service.from("bookings").select("id").eq("class_id", cls.id).in("booking_status", ["booked", "confirmed", "checked_in", "completed"]);
       const { data: trialRows } = await service.from("trial_members").select("id").or(`class_id.eq.${cls.id},and(trial_date.eq.${cls.class_date},trial_time.eq.${cls.class_time})`).in("status", ["Scheduled", "Attended"]);
-      if ((bookings?.length || 0) + (trialRows?.length || 0) >= (cls.max_capacity ?? 10)) {
+      if ((bookings?.length || 0) + (trialRows?.length || 0) >= (cls.max_capacity ?? 5)) {
         return NextResponse.json({ error: "Class is now full" }, { status: 400 });
       }
     }

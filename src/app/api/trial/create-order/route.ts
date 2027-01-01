@@ -47,7 +47,7 @@ export async function POST(req: Request) {
       // Check capacity for existing class
       const { data: bookings } = await service.from("bookings").select("id").eq("class_id", class_id).in("booking_status", ["booked", "confirmed", "checked_in", "completed"]);
       const bookedCount = bookings?.length || 0;
-      const maxCap = cls.max_capacity ?? 10;
+      const maxCap = cls.max_capacity ?? 5;
       if (bookedCount >= maxCap) return NextResponse.json({ error: "Class is full" }, { status: 400 });
     } else if (trial_date && trial_time) {
       // New time-slot flow: no class_id, use the selected date/time directly
@@ -55,10 +55,10 @@ export async function POST(req: Request) {
       const { data: existingClass } = await service.from("classes").select("id, max_capacity, location_id").eq("class_date", trial_date).eq("class_time", trial_time + ":00").maybeSingle();
       if (existingClass) {
         const { data: bookings } = await service.from("bookings").select("id").eq("class_id", existingClass.id).in("booking_status", ["booked", "confirmed", "checked_in", "completed"]);
-        if (bookings && bookings.length >= (existingClass.max_capacity ?? 10)) return NextResponse.json({ error: "Class is full" }, { status: 400 });
+        if (bookings && bookings.length >= (existingClass.max_capacity ?? 5)) return NextResponse.json({ error: "Class is full" }, { status: 400 });
         cls = { id: existingClass.id, title: classTitle, class_date: trial_date, class_time: trial_time };
       } else {
-        // No class exists for that slot yet, assume 10 spots available (new trial class will be created on verification)
+        // No class exists for that slot yet, assume the standard 5 spots (new trial class will be created on verification)
         cls = { id: null, title: classTitle, class_date: trial_date, class_time: trial_time };
       }
     } else {

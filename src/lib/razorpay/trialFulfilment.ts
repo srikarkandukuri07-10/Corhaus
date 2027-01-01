@@ -391,7 +391,7 @@ export async function fulfilTrialFromOrder(
           instructor_id: staffRow?.id || null,
           class_date: trialDate,
           class_time: timeWithSecs,
-          max_capacity: 10,
+          max_capacity: 5,
         };
         if (realCls && staffRow && !(cls as any).instructor_id) {
           (cls as any).instructor_id = staffRow.id;
@@ -413,7 +413,7 @@ export async function fulfilTrialFromOrder(
         .or(`class_id.eq.${cls.id},and(trial_date.eq.${cls.class_date},trial_time.eq.${trialTimeStr})`)
         .in("status", ["Scheduled", "Attended"]);
       const seatsTaken = (bookings?.length || 0) + (trialRows?.length || 0);
-      if (seatsTaken >= ((cls.max_capacity as number) ?? 10)) {
+      if (seatsTaken >= ((cls.max_capacity as number) ?? 5)) {
         return {
           outcome: "rejected",
           reason: "Class is full; paid booking needs manual reconciliation.",

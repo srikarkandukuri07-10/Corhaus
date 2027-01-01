@@ -132,7 +132,7 @@ export default function BookTrialPage() {
 
   const getSlotAvailability = (date: string, time: string) => {
     const cls = classes.find(c => c.class_date === date && c.class_time?.startsWith(time));
-    if (!cls) return { available: true, spotsLeft: 10, isNew: true };
+    if (!cls) return { available: true, spotsLeft: 5, isNew: true };
     const spotsLeft = cls.max_capacity - (cls.booked_count || 0);
     return { available: spotsLeft > 0, spotsLeft, isNew: false, cls };
   };
