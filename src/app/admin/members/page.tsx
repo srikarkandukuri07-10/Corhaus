@@ -334,6 +334,9 @@ function MembersPageContent() {
   const [editLoading, setEditLoading] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [editSuccess, setEditSuccess] = useState<string | null>(null);
+  // Package extension inputs, keyed by purchased-plan id
+  const [planExtensions, setPlanExtensions] = useState<Record<string, { days: string; sessions: string }>>({});
+  const [extendingPlanId, setExtendingPlanId] = useState<string | null>(null);
 
   const handleOpenEdit = (member: ApprovedMember) => {
     setEditingMember(member);
@@ -344,6 +347,8 @@ function MembersPageContent() {
     setEditLevel(member.membership_level || "Beginner");
     setEditError(null);
     setEditSuccess(null);
+    setPlanExtensions({});
+    setExtendingPlanId(null);
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -455,6 +460,62 @@ function MembersPageContent() {
       }
     } finally {
       setEditLoading(false);
+    }
+  };
+
+  // ── Package extension (add days and/or sessions to a purchased plan) ──
+  const handleExtendPlan = async (plan: PurchasedPlan) => {
+    if (!editingMember || extendingPlanId) return;
+    const ext = planExtensions[plan.id] || { days: "", sessions: "" };
+    const addDays = parseInt(ext.days || "0", 10);
+    const addSessions = parseInt(ext.sessions || "0", 10);
+    if (Number.isNaN(addDays) || Number.isNaN(addSessions) || addDays < 0 || addSessions < 0) {
+      setEditError("Enter whole numbers (0 or more) for days/sessions to add.");
+      return;
+    }
+    if (addDays === 0 && addSessions === 0) {
+      setEditError("Enter days or sessions to add for this package.");
+      return;
+    }
+    setEditError(null);
+    setEditSuccess(null);
+    setExtendingPlanId(plan.id);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (session?.access_token) headers["Authorization"] = `Bearer ${session.access_token}`;
+      const res = await fetch(`/api/admin/members/${editingMember.id}/extend-plan`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ planId: plan.id, addDays, addSessions }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not extend the package.");
+
+      const updatedPlan = data.plan as PurchasedPlan;
+      const applyTo = (m: ApprovedMember): ApprovedMember => ({
+        ...m,
+        allPlans: (m.allPlans || []).map((p) => (p.id === updatedPlan.id ? { ...p, ...updatedPlan } : p)),
+        activePlan: m.activePlan?.id === updatedPlan.id ? { ...m.activePlan, ...updatedPlan } : m.activePlan,
+      });
+      setMembers((prev) => prev.map((m) => (m.id === editingMember.id ? applyTo(m) : m)));
+      setEditingMember((prev) => (prev ? applyTo(prev) : prev));
+      if (selectedMember?.id === editingMember.id) {
+        setSelectedMember((prev) => (prev ? applyTo(prev) : prev));
+      }
+      setPlanExtensions((prev) => ({ ...prev, [plan.id]: { days: "", sessions: "" } }));
+
+      const bits: string[] = [];
+      if (addDays > 0) bits.push(`+${addDays} days`);
+      if (addSessions > 0) bits.push(`+${addSessions} sessions`);
+      setEditSuccess(
+        `Package extended (${bits.join(", ")}).${updatedPlan.valid_until ? ` New expiry ${formatDate(updatedPlan.valid_until)}.` : ""}`
+      );
+      fetchMembers();
+    } catch (err: any) {
+      setEditError(err.message || "Could not extend the package.");
+    } finally {
+      setExtendingPlanId(null);
     }
   };
 
@@ -1663,6 +1724,96 @@ function MembersPageContent() {
                     <option value="VIP">VIP</option>
                   </select>
                 </div>
+              </div>
+
+              {/* Packages — manual extension (regular members only) */}
+              <div className="space-y-3">
+                <div>
+                  <p className="text-xs font-semibold text-text-secondary/70">Packages</p>
+                  <p className="text-[11px] text-text-secondary/60 mt-0.5">
+                    Add days and/or sessions when a member requests an extension. For expired packages, added days count from today.
+                  </p>
+                </div>
+                {(() => {
+                  const plans = editingMember.allPlans?.length
+                    ? editingMember.allPlans
+                    : editingMember.activePlan
+                    ? [editingMember.activePlan]
+                    : [];
+                  if (plans.length === 0) {
+                    return <p className="text-xs text-text-secondary/60">No packages on record for this member.</p>;
+                  }
+                  return plans.map((plan) => {
+                    const ext = planExtensions[plan.id] || { days: "", sessions: "" };
+                    const canApply = ext.days.trim() !== "" || ext.sessions.trim() !== "";
+                    const isSessionPlan = plan.sessions_total !== null && plan.sessions_total !== undefined;
+                    const statusLabel =
+                      plan.status === "active" ? "Active"
+                      : plan.status === "frozen" ? "Frozen"
+                      : plan.status === "cancelled" ? "Cancelled"
+                      : plan.status === "expired" ? "Expired"
+                      : plan.status === "exhausted" ? "Exhausted"
+                      : plan.status;
+                    return (
+                      <div key={plan.id} className="rounded-2xl border border-border-input bg-surface-2/60 p-3.5 space-y-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-text-primary truncate">{plan.plan_name}</p>
+                            <p className="text-[11px] text-text-secondary/70">
+                              {formatSessionsDisplay(plan).text}
+                              {plan.valid_until ? ` · until ${formatDate(plan.valid_until)}` : " · No expiry"}
+                            </p>
+                          </div>
+                          <StatusBadge status={statusLabel} />
+                        </div>
+                        {plan.id.startsWith("inv-") ? (
+                          <p className="text-[11px] text-text-secondary/60">Legacy plan from invoice history — no package record to extend.</p>
+                        ) : plan.status === "cancelled" || editingMember.membership_status === "cancelled" ? (
+                          <p className="text-[11px] text-text-secondary/60">Cancelled — cannot be extended.</p>
+                        ) : (
+                          <div className="flex items-end gap-2 flex-wrap">
+                            <div className="w-24">
+                              <label className="block text-[11px] font-semibold text-text-secondary/70 mb-1">+ Days</label>
+                              <input
+                                type="number"
+                                min="0"
+                                inputMode="numeric"
+                                value={ext.days}
+                                onChange={(e) => setPlanExtensions((prev) => ({ ...prev, [plan.id]: { ...ext, days: e.target.value } }))}
+                                placeholder="0"
+                                className="w-full px-3 py-2 rounded-xl border border-border-input bg-surface text-sm text-text-primary focus:outline-none focus:ring-1 focus:ring-text-gold transition-colors"
+                              />
+                            </div>
+                            {isSessionPlan ? (
+                              <div className="w-28">
+                                <label className="block text-[11px] font-semibold text-text-secondary/70 mb-1">+ Sessions</label>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  inputMode="numeric"
+                                  value={ext.sessions}
+                                  onChange={(e) => setPlanExtensions((prev) => ({ ...prev, [plan.id]: { ...ext, sessions: e.target.value } }))}
+                                  placeholder="0"
+                                  className="w-full px-3 py-2 rounded-xl border border-border-input bg-surface text-sm text-text-primary focus:outline-none focus:ring-1 focus:ring-text-gold transition-colors"
+                                />
+                              </div>
+                            ) : (
+                              <span className="text-[11px] font-semibold text-text-secondary/70 pb-2.5">Unlimited plan</span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleExtendPlan(plan)}
+                              disabled={!canApply || extendingPlanId === plan.id}
+                              className="px-4 py-2 rounded-xl bg-accent text-white text-xs font-bold hover:bg-accent-2 transition-colors disabled:opacity-50"
+                            >
+                              {extendingPlanId === plan.id ? "Extending..." : "Extend"}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  });
+                })()}
               </div>
 
               <ResetCodeButton key={editingMember.id} kind="member" id={editingMember.id} />
