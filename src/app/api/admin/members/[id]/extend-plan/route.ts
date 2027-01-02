@@ -138,7 +138,6 @@ export async function POST(
         sessions_remaining: nextRemaining,
         valid_until: nextValidUntil,
         status: nextStatus,
-        updated_at: new Date().toISOString(),
       })
       .eq("id", planId)
       .eq("approved_member_id", memberId)
